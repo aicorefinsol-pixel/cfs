@@ -64,6 +64,42 @@ if ! kill -0 "$BRIDGE_PID" 2>/dev/null; then
   exit 1
 fi
 
+# Temporary Redis connectivity diagnostics
+python - <<'PY'
+import time
+import redis
+
+checks = [
+    ("Celery Redis DB 2", "redis://127.0.0.1:16379/2"),
+    ("Channels Redis DB 3", "redis://127.0.0.1:16379/3"),
+]
+
+for name, url in checks:
+    client = redis.Redis.from_url(
+        url,
+        socket_connect_timeout=5,
+        socket_timeout=5,
+    )
+    success = False
+
+    for attempt in range(1, 4):
+        try:
+            result = client.ping()
+            print(f"{name}: {'PONG' if result else 'FAILED'}", flush=True)
+            success = bool(result)
+            break
+        except Exception as exc:
+            print(
+                f"{name}: attempt {attempt} failed ({type(exc).__name__})",
+                flush=True,
+            )
+            time.sleep(2)
+
+    client.close()
+    if not success:
+        print(f"{name}: CONNECTION FAILED", flush=True)
+PY
+
 daphne -b 0.0.0.0 -p "$PORT" config.asgi:application &
 APP_PID=$!
 wait "$APP_PID"
