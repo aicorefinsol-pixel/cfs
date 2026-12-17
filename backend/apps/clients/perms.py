@@ -1,0 +1,11 @@
+WORK_OWN_CLIENTS = "clients.work_own_clients"
+VIEW_ALL_CLIENTS = "clients.view_all_clients"
+MANAGE_ALL_CLIENTS = "clients.manage_all_clients"
+REASSIGN_CLIENT = "clients.reassign_client"
+DEACTIVATE_CLIENT = "clients.deactivate_client"
+OVERRIDE_DUPLICATE_MOBILE = "clients.override_duplicate_mobile"
+APPROVE_PORTFOLIO_REVIEW = "clients.approve_portfolio_review"
+RECOMMEND_PORTFOLIO_REVIEW = "clients.recommend_portfolio_review"  # Release B: the Boss stage
+MANAGE_CLIENT_OPTIONS = "clients.manage_client_options"
+UPDATE_KYC = "clients.update_kyc"
+ADD_OWN_CLIENT = "clients.add_own_client"  # RM Add Client: the dedicated intake permission

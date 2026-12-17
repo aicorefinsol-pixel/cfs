@@ -1,0 +1,6 @@
+VIEW_OWN_INCENTIVES = "incentives.view_own_incentives"
+VIEW_INCENTIVES = "incentives.view_incentives"
+CONFIGURE_INCENTIVES = "incentives.configure_incentives"
+APPROVE_INCENTIVE = "incentives.approve_incentive"
+MARK_INCENTIVE_PAID = "incentives.mark_incentive_paid"
+HOLD_INCENTIVE = "incentives.hold_incentive"

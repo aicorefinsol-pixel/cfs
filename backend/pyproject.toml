@@ -1,0 +1,57 @@
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["*/migrations/*"]
+
+[tool.ruff.lint]
+
+select = ["E", "F", "I", "B", "UP", "DJ"]
+
+[tool.ruff.lint.per-file-ignores]
+"apps/hr_performance/tests/test_zz_concurrency.py" = ["F811"]
+"apps/insurance/tests/client_policy/test_i01_client_decline_vs_employee_miss.py" = ["F811"]
+"apps/insurance/tests/test_renewal_calendar_missed.py" = ["F811"]
+"apps/leads/tests/test_source_journey.py" = ["F811"]
+"apps/performance/tests/test_rm_pipeline_metrics_and_guard.py" = ["F811"]
+"apps/sourcing/tests/test_admin_created_leads.py" = ["F811"]
+"apps/sourcing/tests/test_business_leads_unification.py" = ["F811"]
+"apps/sourcing/tests/test_goal_kyc_rm_documents.py" = ["F811"]
+"apps/sourcing/tests/test_insurance_i04.py" = ["F811"]
+"apps/sourcing/tests/test_insurance_lead_followup_link.py" = ["F811"]
+"apps/sourcing/tests/test_loan_client_regression.py" = ["F811"]
+"apps/sourcing/tests/test_loan_p4.py" = ["F811"]
+"apps/sourcing/tests/test_quotation_attachment.py" = ["F811"]
+"apps/sourcing/tests/test_rm_lead_verified_kpi.py" = ["F811"]
+"apps/sourcing/tests/test_rm_workspace.py" = ["F811"]
+"apps/sourcing/tests/test_sla_stop_and_overdue_review.py" = ["F811"]
+"apps/sourcing/tests/test_unified_leads.py" = ["F811"]
+
+"apps/leads/tests/test_closure_truncate.py" = ["F811"]
+"apps/performance/tests/test_kra_cap_and_rescaling.py" = ["F811"]
+"apps/performance/tests/test_kra_plan_changeover.py" = ["F811"]
+"apps/performance/tests/test_kra_self_review.py" = ["F811"]
+"apps/portfolio_changes/tests/test_redemption_and_sip_stop.py" = ["F811"]
+"apps/portfolio_changes/tests/test_zz_changes_concurrency.py" = ["F811"]
+"apps/redemptions/tests/test_privacy_event_history.py" = ["F811"]
+"apps/redemptions/tests/test_regression_numerical.py" = ["F811"]
+"apps/sourcing/tests/test_pipeline_downstream.py" = ["F811"]
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings.test"
+# Only these roots hold tests. Without it pytest also imports config/settings/test_local.py (its name
+# matches python_files), and that module pins the shared test database name to "cfs_ops_test" as a side
+# effect of being imported. Deliberate use stays possible: pytest --ds=config.settings.test_local.
+testpaths = ["apps", "tests"]
+python_files = ["test_*.py"]
+addopts = "--strict-markers -q"
+
+[tool.coverage.run]
+source = ["apps"]
+branch = true
+omit = ["*/migrations/*", "*/tests/*"]
+
+[tool.coverage.report]
+fail_under = 95
+# Compare unrounded to two decimals: with the default precision of 0, 94.79% rounds to 95 and the
+# run passed while printing "Required test coverage ... not reached".
+precision = 2
+show_missing = true

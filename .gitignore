@@ -1,0 +1,49 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.coverage
+htmlcov/
+backend/schema.yml
+node_modules/
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
+.DS_Store
+staticfiles/
+backend/media/
+backend/celerybeat-schedule*
+
+# Local backup and temporary review artifacts
+*.zip
+*.tar.gz
+*.bak
+*.patch
+SHA256SUMS*.txt
+/0003_lead_call.py
+/0006_alter_notification_kind.py
+
+
+
+# Local database repair/backup file
+/backend/before_claude_repair.sql
+
+# Local database dumps, snapshot folders and build artefacts (2 Nov 2026): never committed
+*.dump
+/_*_backup_*/
+*.tsbuildinfo
+
+# Safe additions from the friend-project integration (Nov 2026): never commit secrets, local
+# environment variants, merge leftovers or local databases. Source, migrations and the committed
+# .env.example stay tracked.
+.env.*
+!.env.example
+*.backup
+*.orig
+*.rej
+*.sqlite3
+.venv*/
+database-backups*/
+
+backups/
