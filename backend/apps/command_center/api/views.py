@@ -21,7 +21,6 @@ from apps.tasks.api.monitoring_views import (
 from apps.tasks.models import TaskStatus
 
 from .. import services
-from ..tasks import smoke_test
 from .serializers import (
     CommandCenterEmployeeDetailSerializer,
     CommandCenterHealthSerializer,
@@ -124,20 +123,3 @@ class SlaAttentionView(GenericAPIView):
         now = timezone.now()
         body = services.sla_attention(_filters(request, now), now)
         return Response(SlaAttentionSerializer(body).data)
-
-
-@extend_schema(tags=["command center"])
-class CelerySmokeTestView(GenericAPIView):
-    permission_classes = [OperationsMonitoringPermission]
-
-    @extend_schema(
-        request=None,
-        responses={202: OpenApiTypes.OBJECT, **_ERRORS},
-        summary="Queue a no-op Celery smoke test",
-    )
-    def post(self, request):
-        queued = smoke_test.delay()
-        return Response(
-            {"status": "queued", "task_id": queued.id},
-            status=202,
-        )
