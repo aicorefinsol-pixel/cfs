@@ -13,7 +13,6 @@ import asyncio
 import ipaddress
 import logging
 import struct
-from typing import Tuple
 
 LOG = logging.getLogger("cfs.tcp_socks_bridge")
 
@@ -43,7 +42,7 @@ async def _open_via_socks5(
     socks_port: int,
     target_host: str,
     target_port: int,
-) -> Tuple[asyncio.StreamReader, asyncio.StreamWriter]:
+) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
     proxy_reader, proxy_writer = await asyncio.open_connection(socks_host, socks_port)
     try:
         # Offer SOCKS5 with no authentication (proxy is loopback-only).
@@ -61,7 +60,7 @@ async def _open_via_socks5(
         except ValueError:
             domain = target_host.encode("idna")
             if len(domain) > 255:
-                raise ValueError("Target hostname is too long for SOCKS5")
+                raise ValueError("Target hostname is too long for SOCKS5") from None
             encoded_address = b"\x03" + bytes([len(domain)]) + domain
 
         request = b"\x05\x01\x00" + encoded_address + struct.pack("!H", target_port)
