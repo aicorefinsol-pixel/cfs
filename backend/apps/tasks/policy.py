@@ -195,6 +195,23 @@ def can_comment(user, task: Task) -> bool:
     return is_assignee(user, task) or is_creator(user, task) or manages(user, task)
 
 
+def reads_own_task_text(user, task: Task) -> bool:
+    """May a Digital Marketing reader see the typed text of this task? Only on a task they are
+    the assignee or creator of (the task must also be one they can open at all). Broader
+    visibility, such as a team or an all-tasks permission, does not unlock it."""
+    return is_assignee(user, task) or is_creator(user, task)
+
+
+def can_delete_attachment(user, attachment) -> bool:
+    """Attachment deletion has its own rule, separate from commenting: ONLY the user who uploaded
+    the file. Reassigning the task does not move that ownership, and no role (Admin, manager, HR)
+    holds a blanket right to delete someone else's file. Whether the caller may still open the
+    task is checked by the caller (the task must be visible to them)."""
+    return attachment.uploaded_by_id is not None and attachment.uploaded_by_id == getattr(
+        user, "pk", None
+    )
+
+
 def allowed_actions(user, task: Task) -> list[str]:
     """What the API tells the UI this user may do now. The services re-check everything."""
     checks = {

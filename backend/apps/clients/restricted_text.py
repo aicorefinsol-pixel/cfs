@@ -7,9 +7,13 @@ records is replaced by one fixed placeholder - including their own, because late
 others cannot be told apart reliably. The record itself, its dates, status and owner stay, so
 work can still be tracked.
 
-The one exception is text PROVEN to be recurring-task setup: a scheduled task whose title or
+There are two exceptions. Text PROVEN to be recurring-task setup: a scheduled task whose title or
 description still equals, exactly, what its schedule or responsibility generates. If it was
-edited, or the setup changed since, it is hidden (fail closed).
+edited, or the setup changed since, it is hidden (fail closed). And a task the reader is the
+assignee or creator of (approved Dec 2026, apps/tasks/policy.reads_own_task_text): its title,
+description, every comment (colleagues' too) and attachment file names are readable, and PNG/JPG
+files can be previewed inline. Downloads stay refused, the text stays read-only for them, and a
+task seen only through a team or all-tasks permission keeps the placeholder.
 
 Everyone else sees everything, unchanged. Nothing stored is modified."""
 

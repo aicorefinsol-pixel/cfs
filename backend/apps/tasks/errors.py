@@ -28,3 +28,8 @@ class AssignmentNotAllowed(AppError):
     status_code = status.HTTP_403_FORBIDDEN
     code = "assignment_not_allowed"
     message = "You may not assign tasks to this employee."
+
+
+class AttachmentInUse(ConflictError):
+    code = "attachment_in_use"
+    message = "This file is the evidence of a completion request and cannot be deleted."

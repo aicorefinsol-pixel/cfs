@@ -1,4 +1,4 @@
-import react from "@vitejs/plugin-react";
+﻿import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
 // 127.0.0.1, not localhost: on Windows Node may resolve localhost to ::1 while runserver
@@ -20,4 +20,3 @@ export default defineConfig({
     testTimeout: 10000,
   },
 });
-

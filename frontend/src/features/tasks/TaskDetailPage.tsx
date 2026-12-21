@@ -5,7 +5,7 @@ import {
 } from "@mui/material";
 import Grid from "@mui/material/Grid2";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type ChangeEvent, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link as RouterLink, useLocation, useNavigate, useParams } from "react-router-dom";
 
 import { ApiError } from "../../api/apiClient";
@@ -17,6 +17,7 @@ import { acknowledgmentLabel, TASK_PRIORITY_LABEL, STATUS_LABEL, VERIFICATION_LA
 import { SlaBadge } from "./SlaBadge";
 import { SlaPanel } from "./SlaPanel";
 import { SourceBadge } from "./SourceBadge";
+import { AttachmentList, AttachmentPicker, CommentComposer, HIDDEN_TEXT, HiddenTextNote } from "./TaskDiscussion";
 import { EMPTY_WORK_REPORT, trimmedReport, workReportReady, WorkReportFields, WorkReportView, type WorkReport } from "./WorkReportFields";
 
 type Prompt = "block" | "cancel" | "verify" | "reject_verification" | "reassign" | "complete" | "completion_review";
@@ -89,7 +90,6 @@ export function TaskDetailPage() {
   const [reason, setReason] = useState("");
   const [remarks, setRemarks] = useState("");
   const [newAssignee, setNewAssignee] = useState("");
-  const [comment, setComment] = useState("");
   // The unsent draft belongs to one task: navigating to another task (same mounted page) starts empty.
   const [draft, setDraft] = useState<{ taskId: number; report: WorkReport }>({ taskId: id, report: EMPTY_WORK_REPORT });
   const workReport = draft.taskId === id ? draft.report : EMPTY_WORK_REPORT;
@@ -140,14 +140,6 @@ export function TaskDetailPage() {
       if (error instanceof ApiError && error.code === "version_conflict") await refresh();
     },
   });
-  const addComment = useMutation({
-    mutationFn: () => tasksApi.addComment(id, comment),
-    onSuccess: async () => { setComment(""); await qc.invalidateQueries({ queryKey: ["task-comments", id] }); },
-  });
-  const upload = useMutation({
-    mutationFn: (file: File) => tasksApi.upload(id, file),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["task-attachments", id] }),
-  });
 
   const submitPrompt = () => {
     if (prompt === "block" || prompt === "cancel") act.mutate({ endpoint: prompt, body: { reason } });
@@ -179,11 +171,6 @@ export function TaskDetailPage() {
   const isOpenAssignee = (allowed.has("start") || allowed.has("complete") || allowed.has("acknowledge"))
     && (task?.status === "PENDING" || task?.status === "IN_PROGRESS");
   const reviewPending = (task?.completion_reviews ?? []).some((r) => r.status === "PENDING");
-  const onFile = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (file) upload.mutate(file);
-    event.target.value = "";
-  };
 
   if (loadError) return <Alert severity="error" role="alert">{errorMessage(loadError)}</Alert>;
   if (!task) return <Typography>Loading…</Typography>;
@@ -273,7 +260,12 @@ export function TaskDetailPage() {
         <Grid size={{ xs: 12, md: 6 }}>
           <Stack spacing={2}>
             <Panel title="SLA"><SlaPanel sla={task.sla} /></Panel>
-            {task.description && <Panel title="Description"><Typography variant="body2" sx={{ whiteSpace: "pre-wrap" }}>{task.description}</Typography></Panel>}
+            {task.description && (
+              <Panel title="Description">
+                <Typography variant="body2" sx={{ whiteSpace: "pre-wrap" }}>{task.description}</Typography>
+                {task.description === HIDDEN_TEXT && <HiddenTextNote />}
+              </Panel>
+            )}
           </Stack>
         </Grid>
       </Grid>
@@ -322,27 +314,14 @@ export function TaskDetailPage() {
                 <Typography variant="body2" sx={{ whiteSpace: "pre-wrap" }}>{c.body}</Typography>
               </Box>
             ))}
-            {allowed.has("comment") && (
-              <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
-                <TextField fullWidth size="small" label="Add a comment" value={comment} onChange={(e) => setComment(e.target.value)} multiline />
-                <Button variant="outlined" disabled={!comment.trim() || addComment.isPending} onClick={() => addComment.mutate()}>Post</Button>
-              </Stack>
-            )}
+            {comments.some((c) => c.body === HIDDEN_TEXT) && <HiddenTextNote />}
+            {allowed.has("comment") && <CommentComposer taskId={task.id} />}
           </Panel>
         </Grid>
         <Grid size={{ xs: 12, md: 5 }}>
           <Panel title="Attachments">
-            {upload.error && <Alert severity="error" role="alert">{errorMessage(upload.error)}</Alert>}
-            {attachments.length === 0 && <Typography variant="body2" color="text.secondary">No attachments.</Typography>}
-            <Stack spacing={0.5}>
-              {attachments.map((a) => <Link key={a.id} href={tasksApi.downloadUrl(task.id, a.id)}>{a.original_filename}</Link>)}
-            </Stack>
-            {allowed.has("attach") && (
-              <Button component="label" size="small" variant="outlined" sx={{ mt: 1 }} disabled={upload.isPending}>
-                Attach file
-                <input hidden type="file" accept=".pdf,.png,.jpg,.jpeg,.xlsx,.eml" onChange={onFile} />
-              </Button>
-            )}
+            <AttachmentList taskId={task.id} attachments={attachments} />
+            {allowed.has("attach") && <AttachmentPicker taskId={task.id} label="Attach file" />}
           </Panel>
         </Grid>
       </Grid>

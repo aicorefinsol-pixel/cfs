@@ -11,6 +11,7 @@ import re
 
 from django.db import transaction
 from django.db.models import Q
+from django.http import Http404
 from django.utils import timezone
 
 from apps.audit.services import record
@@ -25,12 +26,14 @@ from . import dependencies, policy
 from .errors import (
     AcknowledgmentRequired,
     AssignmentNotAllowed,
+    AttachmentInUse,
     InvalidTransition,
     TaskPermissionDenied,
     TaskVersionConflict,
 )
 from .models import (
     CommentKind,
+    CompletionReviewRequest,
     CompletionSource,
     DependencyState,
     Task,
@@ -308,11 +311,19 @@ def update_task(*, actor, task: Task, version: int, received_at_reason=None, **c
     with transaction.atomic():
         task = _lock(task, version)
         if confidentiality.is_restricted_viewer(actor):
-            # A restricted editor's form holds the placeholder, not the text. Sending it back
-            # means "unchanged"; anything else for a hidden text is refused, whatever it is.
+            # A restricted editor's form holds what they were shown: the placeholder, or, on a
+            # task they are the assignee or creator of, the real text. Sending that back means
+            # "unchanged"; any other value for the text is refused - the DM exception is
+            # read-only, it does not let them rewrite a title or description.
+            own = policy.reads_own_task_text(actor, task)
             for field in ("title", "description"):
                 if field in changes and not restricted_text.is_setup_text(task, field):
-                    if changes[field] != restricted_text.HIDDEN_TEXT:
+                    shown = (getattr(task, field) or "").strip() if own else None
+                    sent = changes[field]
+                    unchanged = sent == restricted_text.HIDDEN_TEXT or (
+                        own and (sent or "").strip() == shown
+                    )
+                    if not unchanged:
                         confidentiality.require_unrestricted(actor)
                     changes.pop(field)
         if "task_type" in changes:
@@ -904,6 +915,44 @@ def add_attachment(*, actor, task: Task, upload) -> TaskAttachment:
             },
         )
     return attachment
+
+
+def delete_attachment(*, actor, task: Task, attachment_id: int) -> None:
+    """Delete one file of a task: only by the user who uploaded it, and only while that user can
+    still open the task (a reassignment leaves the ownership, not the access, as it was).
+    Nothing else changes: the task, its comments and its other files stay. The audit row keeps who
+    uploaded what; the stored file is removed after the transaction commits."""
+    from . import selectors  # local: selectors imports services' siblings
+
+    if not selectors.visible_tasks(actor).filter(pk=task.pk).exists():
+        raise Http404  # no access to the task: it does not exist for this caller
+    with transaction.atomic():
+        attachment = (
+            TaskAttachment.objects.select_for_update()
+            .select_related("uploaded_by")
+            .filter(pk=attachment_id, task=task)
+            .first()
+        )
+        if attachment is None:
+            raise Http404
+        if not policy.can_delete_attachment(actor, attachment):
+            raise TaskPermissionDenied()
+        if CompletionReviewRequest.objects.filter(evidence=attachment).exists():
+            raise AttachmentInUse()
+        snapshot = {
+            "attachment_id": attachment.pk,
+            "original_filename": attachment.original_filename,
+            "size_bytes": attachment.size_bytes,
+            "sha256": attachment.sha256,
+            "uploaded_by_id": attachment.uploaded_by_id,
+            "uploaded_by_email": attachment.uploaded_by.email,
+            "uploaded_at": attachment.created_at.isoformat(),
+        }
+        storage, name = attachment.file.storage, attachment.file.name
+        attachment.delete()
+        _audit("task.attachment_deleted", task, actor, old=snapshot)
+        if name:
+            transaction.on_commit(lambda: _remove_files([name], storage))
 
 
 # --- Physical delete (Phase 4) ----------------------------------------------------------------

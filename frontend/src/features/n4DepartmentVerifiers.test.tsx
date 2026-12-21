@@ -24,7 +24,7 @@ const operationsMember = () => http.get("*/api/v1/auth/me/", () => HttpResponse.
 })));
 
 describe("Department-wide verifiers (N4)", () => {
-  it("an Operations member gets Clients and Transaction verification in the menu", async () => {
+  it("an Operations member (no department on the login) gets Clients and Transaction verification in the menu", async () => {
     server.use(operationsMember());
     renderApp("/");
     const nav = await screen.findByRole("navigation", { name: "Main" });
