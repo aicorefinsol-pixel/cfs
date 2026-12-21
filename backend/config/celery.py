@@ -1,4 +1,3 @@
-
 """Celery application (Phase 5). Tasks are thin wrappers around service functions; all business
 rules live in the services so they run the same from Beat, a worker or a management command.
 
