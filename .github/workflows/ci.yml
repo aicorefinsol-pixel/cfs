@@ -65,6 +65,7 @@ jobs:
       DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1
       E2E_ADMIN_EMAIL: admin@example.com
       E2E_ADMIN_PASSWORD: Ci-Admin-Ledger-2026
+      E2E_PASSWORD: Ledger-E2E-Redemption-2026
       # E2E only: every test user signs in from 127.0.0.1, and the suite signs in more than 10 times a
       # minute, so the per-IP login limit (default 10/min, base.py) is raised for this job alone.
       LOGIN_THROTTLE_IP_RATE: "100/min"
@@ -83,6 +84,7 @@ jobs:
           python manage.py migrate
           INITIAL_ADMIN_PASSWORD="$E2E_ADMIN_PASSWORD" python manage.py create_initial_admin --email "$E2E_ADMIN_EMAIL" --no-input
           python e2e/seed_redemption.py
+          python e2e/seed_task_workflows.py
           python manage.py runserver 8000 &
       - name: Start frontend
         working-directory: frontend
