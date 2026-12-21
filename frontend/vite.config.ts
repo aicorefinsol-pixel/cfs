@@ -1,12 +1,12 @@
-import react from "@vitejs/plugin-react";
+﻿import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
 // 127.0.0.1, not localhost: on Windows Node may resolve localhost to ::1 while runserver
 // listens on IPv4 only. changeOrigin stays false so Django's CSRF origin check sees :5173.
-const api = { "/api": { target: "http://127.0.0.1:8000", changeOrigin: false } };
+const api = { "/api": { target: "http://127.0.0.1:8001", changeOrigin: false } };
 // Phase 8: WebSocket upgrades for /ws/ go to the same Django server (Daphne runserver). The
 // browser's Origin (localhost:5173) is kept so Django's origin check sees the real page.
-const realtime = { "/ws": { target: "ws://127.0.0.1:8000", ws: true, changeOrigin: false } };
+const realtime = { "/ws": { target: "ws://127.0.0.1:8001", ws: true, changeOrigin: false } };
 
 export default defineConfig({
   plugins: [react()],
@@ -20,4 +20,3 @@ export default defineConfig({
     testTimeout: 10000,
   },
 });
-

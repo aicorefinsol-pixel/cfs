@@ -269,7 +269,7 @@ export interface CompletionReview {
 /** WORK_RESPONSE: the assignee's report of the work performed, submitted with a completion. */
 export type CommentKind = "COMMENT" | "WORK_RESPONSE";
 export interface TaskComment { id: number; author: UserRef; body: string; kind?: CommentKind; created_at: string; }
-export interface TaskAttachment { id: number; original_filename: string; size_bytes: number; sha256: string; uploaded_by: UserRef; created_at: string; }
+export interface TaskAttachment { id: number; original_filename: string; size_bytes: number; sha256: string; uploaded_by: UserRef; created_at: string; can_delete?: boolean; }
 export interface AssigneeOption { id: number; full_name: string; department: DepartmentRef; }
 export interface TaskCreateInput {
   title: string; description?: string; department: number; category: number;

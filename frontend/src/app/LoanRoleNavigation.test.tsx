@@ -56,7 +56,8 @@ describe("Loan role and department navigation", () => {
   it("a LOAN-department member WITHOUT the Loan role gets no Tasks or Responsibilities (the role is the only grant)", async () => {
     server.use(loanEmployee({ role: false }));
     renderApp("/");
-    expect(await menuLabels()).toEqual(["Home", "My profile", "My overdue cases", "Transaction verification", "Leads", "Loan clients"]);
+    // Dec 2026: Transaction verification is removed from the LOAN department menu (the page and permission stay).
+    expect(await menuLabels()).toEqual(["Home", "My profile", "My overdue cases", "Leads", "Loan clients"]);
   });
 
   it("there is no separate Cases tab or page: 'Cases' is the existing My overdue cases page", async () => {

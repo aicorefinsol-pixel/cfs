@@ -4,6 +4,7 @@ from rest_framework import serializers
 
 from apps.accounts.models import User
 from apps.clients.restricted_text import HidesTypedText, is_setup_text
+from apps.core.request_context import current_request_context
 from apps.org.api.serializers import (  # shared OpenAPI components (identical shapes)
     DepartmentRefSerializer,
     EmployeeRefSerializer,
@@ -13,7 +14,7 @@ from apps.org.models import Department, Employee
 from apps.sla import services as sla
 from apps.sla.models import ClockKind, Outcome, SlaState, StopReason, Trigger
 
-from .. import monitoring, policy
+from .. import attachments, monitoring, policy
 from ..models import (
     CommentKind,
     ReceivedSource,
@@ -168,6 +169,14 @@ class TaskTemplateSerializer(serializers.ModelSerializer):
         return sla.resolution_plan(template)[2]
 
 
+def _reads_own_task_text(context, task) -> bool:
+    """A restricted (Digital Marketing) reader keeps the typed text of a task they are the
+    assignee or creator of. The task was already reached through the visibility rules."""
+    request = (context or {}).get("request") or current_request_context().request
+    user = getattr(request, "user", None)
+    return task is not None and user is not None and policy.reads_own_task_text(user, task)
+
+
 class TaskSerializer(HidesTypedText, serializers.ModelSerializer):
     reference = serializers.CharField(read_only=True)
     department = DepartmentRefSerializer(read_only=True)
@@ -247,6 +256,8 @@ class TaskSerializer(HidesTypedText, serializers.ModelSerializer):
     )
 
     def keeps_text(self, instance, field):
+        if field in {"title", "description"} and _reads_own_task_text(self.context, instance):
+            return True
         return is_setup_text(instance, field)
 
 
@@ -297,6 +308,9 @@ class TaskCommentSerializer(HidesTypedText, serializers.ModelSerializer):
         read_only_fields = fields
 
     typed_text_fields = ("body",)
+
+    def keeps_text(self, instance, field):
+        return _reads_own_task_text(self.context, instance.task)
 
 
 class TaskWorkReportSerializer(HidesTypedText, serializers.Serializer):
@@ -562,13 +576,37 @@ class CommentCreateSerializer(serializers.Serializer):
 
 class TaskAttachmentSerializer(HidesTypedText, serializers.ModelSerializer):
     uploaded_by = UserRefSerializer(read_only=True)
+    can_delete = serializers.SerializerMethodField(
+        help_text="Uploader-only, and never for a file used as completion evidence."
+    )
 
     class Meta:
         model = TaskAttachment
-        fields = ["id", "original_filename", "size_bytes", "sha256", "uploaded_by", "created_at"]
+        fields = [
+            "id",
+            "original_filename",
+            "size_bytes",
+            "sha256",
+            "uploaded_by",
+            "created_at",
+            "can_delete",
+        ]
         read_only_fields = fields
 
+    @extend_schema_field(serializers.BooleanField())
+    def get_can_delete(self, attachment) -> bool:
+        request = self.context.get("request") or current_request_context().request
+        user = getattr(request, "user", None)
+        if user is None or not getattr(user, "is_authenticated", False):
+            return False
+        return policy.can_delete_attachment(user, attachment) and not (
+            attachments.is_completion_evidence(attachment)
+        )
+
     typed_text_fields = ("original_filename",)
+
+    def keeps_text(self, instance, field):
+        return _reads_own_task_text(self.context, instance.task)
 
 
 class AttachmentUploadSerializer(serializers.Serializer):
@@ -589,10 +627,13 @@ class DailyActivitySerializer(HidesTypedText, serializers.Serializer):
     typed_text_fields = ("title",)
 
     def keeps_text(self, instance, field):
-        # the row is a plain dict: read its task to prove the title is still the setup's
+        # The row is a plain dict: inspect its task to preserve setup titles and let a DM
+        # employee read the title of a task assigned to them (or created by them).
         task_id = instance["task_id"] if isinstance(instance, dict) else instance.task_id
-        task = Task.objects.select_related("schedule", "responsibility").filter(pk=task_id)
-        return is_setup_text(task.first(), field)
+        task = Task.objects.select_related("schedule", "responsibility").filter(pk=task_id).first()
+        return is_setup_text(task, field) or (
+            field == "title" and _reads_own_task_text(self.context, task)
+        )
 
     task_id = serializers.IntegerField()
     reference = serializers.CharField()

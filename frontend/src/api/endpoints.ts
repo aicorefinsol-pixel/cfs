@@ -204,6 +204,12 @@ export const tasksApi = {
   },
   downloadUrl: (id: number, attachmentId: number) =>
     `/api/v1/tasks/${id}/attachments/${attachmentId}/download/`,
+  /** Inline image view (PNG/JPG only): a separate, narrower door than the download. */
+  previewUrl: (id: number, attachmentId: number) =>
+    `/api/v1/tasks/${id}/attachments/${attachmentId}/preview/`,
+  /** Uploader only (the server enforces it); removes just this file. */
+  deleteAttachment: (id: number, attachmentId: number) =>
+    api<void>(`/tasks/${id}/attachments/${attachmentId}/`, { method: "DELETE" }),
   /** D-32: the assignee asks for a completion they forgot to record (manager decides). */
   requestCompletionReview: (id: number, body: ActionBody) =>
     api<TaskDetail>(`/tasks/${id}/completion-review/`, { method: "POST", body }),

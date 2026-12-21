@@ -1,4 +1,4 @@
-from django.http import FileResponse
+from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
@@ -13,7 +13,7 @@ from apps.clients import confidentiality
 from apps.core.serializers import ErrorSerializer
 from apps.sla import services as sla
 
-from .. import completion_reviews, monitoring, selectors, services
+from .. import attachments, completion_reviews, monitoring, policy, selectors, services
 from ..models import Task, TaskCategory, TaskPriority, TaskStatus, TaskTemplate
 from . import monitoring_views
 from .permissions import TaskCategoryPermission, TaskPermission
@@ -177,7 +177,9 @@ class TaskViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Gen
         day = monitoring_views.business_date(request, now)
         rows = monitoring.my_daily_activities(request.user, day, now)
         body = {"date": day, "server_time": now, "activities": rows}
-        return Response(DailyActivityListSerializer(body).data)
+        return Response(
+            DailyActivityListSerializer(body, context=self.get_serializer_context()).data
+        )
 
     @extend_schema(
         request=SlaPreviewRequestSerializer,
@@ -288,10 +290,15 @@ class TaskViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Gen
         task = self.get_object()
         if request.method == "GET":
             rows = task.comments.select_related("author")
-            return Response(TaskCommentSerializer(rows, many=True).data)
+            return Response(
+                TaskCommentSerializer(rows, many=True, context=self.get_serializer_context()).data
+            )
         data = self._validated(CommentCreateSerializer)
         comment = services.add_comment(actor=request.user, task=task, **data)
-        return Response(TaskCommentSerializer(comment).data, status=status.HTTP_201_CREATED)
+        return Response(
+            TaskCommentSerializer(comment, context=self.get_serializer_context()).data,
+            status=status.HTTP_201_CREATED,
+        )
 
     @extend_schema(methods=["GET"], responses={200: TaskAttachmentSerializer(many=True), **_ERRORS})
     @extend_schema(
@@ -308,14 +315,74 @@ class TaskViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Gen
     def attachments(self, request, pk=None):
         task = self.get_object()
         if request.method == "GET":
-            rows = task.attachments.select_related("uploaded_by")
-            return Response(TaskAttachmentSerializer(rows, many=True).data)
+            rows = attachments.with_evidence_flag(task.attachments.select_related("uploaded_by"))
+            context = self.get_serializer_context()
+            return Response(TaskAttachmentSerializer(rows, many=True, context=context).data)
         upload = AttachmentUploadSerializer(data=request.data)
         upload.is_valid(raise_exception=True)
         attachment = services.add_attachment(
             actor=request.user, task=task, upload=upload.validated_data["file"]
         )
-        return Response(TaskAttachmentSerializer(attachment).data, status=status.HTTP_201_CREATED)
+        return Response(
+            TaskAttachmentSerializer(attachment, context=self.get_serializer_context()).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("attachment_id", OpenApiTypes.INT, OpenApiParameter.PATH),
+        ],
+        responses={204: None, **_ERRORS},
+    )
+    @action(
+        detail=True,
+        methods=["delete"],
+        url_path=r"attachments/(?P<attachment_id>\d+)",
+    )
+    def delete_attachment(self, request, pk=None, attachment_id=None):
+        """Delete one file of a task. Only the user who uploaded it may; nothing else changes."""
+        task = self.get_object()  # 404 unless the caller may see the task
+        services.delete_attachment(actor=request.user, task=task, attachment_id=int(attachment_id))
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("attachment_id", OpenApiTypes.INT, OpenApiParameter.PATH),
+        ],
+        responses={
+            (200, "image/png"): OpenApiResponse(OpenApiTypes.BINARY),
+            **_ERRORS,
+        },
+    )
+    @action(
+        detail=True,
+        methods=["get"],
+        url_path=r"attachments/(?P<attachment_id>\d+)/preview",
+    )
+    def preview_attachment(self, request, pk=None, attachment_id=None):
+        """Show a PNG/JPG/JPEG attachment inline. A narrow door beside the download: images only
+        (name and file signature checked), only on a task the caller may see, and for a restricted
+        reader only on their own task. It never serves any other file type."""
+        task = self.get_object()
+        if confidentiality.is_restricted_viewer(request.user) and not policy.reads_own_task_text(
+            request.user, task
+        ):
+            raise confidentiality.OperationUnavailable()
+        attachment = get_object_or_404(task.attachments, pk=attachment_id)
+        content_type = attachments.image_content_type(attachment)
+        if content_type is None:
+            raise Http404
+        return FileResponse(
+            attachment.file.open("rb"),
+            as_attachment=False,
+            filename=attachment.original_filename,
+            content_type=content_type,
+            headers={
+                "X-Content-Type-Options": "nosniff",
+                "Content-Security-Policy": "default-src 'none'; sandbox",
+                "Cache-Control": "private, no-store",
+            },
+        )
 
     @extend_schema(
         parameters=[

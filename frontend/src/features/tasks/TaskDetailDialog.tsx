@@ -1,15 +1,16 @@
 import {
   Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Divider,
-  Link, MenuItem, Stack, TextField, Typography,
+  MenuItem, Stack, TextField, Typography,
 } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type ChangeEvent, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { ApiError } from "../../api/apiClient";
 import { tasksApi } from "../../api/endpoints";
 import type { TaskAction, TaskDetail } from "../../api/types";
 import { DateTimeText } from "../../components/DateTimeText";
 import { acknowledgmentLabel, PRIORITY_LABEL, STATUS_LABEL, VERIFICATION_LABEL } from "./labels";
+import { AttachmentList, AttachmentPicker, CommentComposer, HIDDEN_TEXT, HiddenTextNote } from "./TaskDiscussion";
 import { EMPTY_WORK_REPORT, trimmedReport, workReportReady, WorkReportFields, WorkReportView, type WorkReport } from "./WorkReportFields";
 
 type Prompt = "block" | "cancel" | "verify" | "reject_verification" | "reassign" | "complete" | null;
@@ -65,7 +66,6 @@ export function TaskDetailDialog({ taskId, onClose }: { taskId: number | null; o
   const [reason, setReason] = useState("");
   const [remarks, setRemarks] = useState("");
   const [newAssignee, setNewAssignee] = useState("");
-  const [comment, setComment] = useState("");
   const [draft, setDraft] = useState<{ taskId: number | null; report: WorkReport }>({ taskId, report: EMPTY_WORK_REPORT });
   const workReport = draft.taskId === taskId ? draft.report : EMPTY_WORK_REPORT;
   const setWorkReport = (report: WorkReport) => setDraft({ taskId, report });
@@ -93,14 +93,6 @@ export function TaskDetailDialog({ taskId, onClose }: { taskId: number | null; o
       if (error instanceof ApiError && error.code === "version_conflict") { closePrompt(); await refresh(); }
     },
   });
-  const addComment = useMutation({
-    mutationFn: () => tasksApi.addComment(taskId!, comment),
-    onSuccess: async () => { setComment(""); await qc.invalidateQueries({ queryKey: ["task-comments", taskId] }); await refresh(); },
-  });
-  const upload = useMutation({
-    mutationFn: (file: File) => tasksApi.upload(taskId!, file),
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ["task-attachments", taskId] }); },
-  });
 
   const submitPrompt = () => {
     if (prompt === "block" || prompt === "cancel") act.mutate({ endpoint: prompt, body: { reason } });
@@ -116,12 +108,6 @@ export function TaskDetailDialog({ taskId, onClose }: { taskId: number | null; o
           : prompt === "complete" ? workReportReady(workReport)
             : prompt === "verify";
   const workReportErrors = prompt === "complete" && act.error instanceof ApiError ? act.error.fields : undefined;
-
-  const onFile = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (file) upload.mutate(file);
-    event.target.value = "";
-  };
 
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="md" aria-labelledby="task-detail-title">
@@ -197,7 +183,12 @@ export function TaskDetailDialog({ taskId, onClose }: { taskId: number | null; o
               {task.status === "CANCELLED" && <Field label="Cancelled because">{task.cancelled_reason}</Field>}
               <Field label="SLA">Deadlines and SLA tracking arrive in a later phase.</Field>
             </Stack>
-            {task.description && <Typography sx={{ whiteSpace: "pre-wrap" }}>{task.description}</Typography>}
+            {task.description && (
+              <>
+                <Typography sx={{ whiteSpace: "pre-wrap" }}>{task.description}</Typography>
+                {task.description === HIDDEN_TEXT && <HiddenTextNote />}
+              </>
+            )}
             {task.work_response && (
               <Box aria-label="Work response" component="section">
                 <Typography variant="h3" component="h2">Work response</Typography>
@@ -232,20 +223,8 @@ export function TaskDetailDialog({ taskId, onClose }: { taskId: number | null; o
             </Stack>
             <Divider />
             <Typography variant="h3" component="h2">Attachments</Typography>
-            {upload.error && <Alert severity="error" role="alert">{conflictMessage(upload.error)}{upload.error instanceof ApiError && upload.error.fields.file ? ` ${upload.error.fields.file.join(" ")}` : ""}</Alert>}
-            {attachments.length === 0 ? <Typography variant="body2" color="text.secondary">No attachments.</Typography> : (
-              <Stack spacing={0.5}>
-                {attachments.map((a) => (
-                  <Link key={a.id} href={tasksApi.downloadUrl(task.id, a.id)}>{a.original_filename}</Link>
-                ))}
-              </Stack>
-            )}
-            {allowed.has("attach") && (
-              <Button component="label" variant="outlined" size="small" sx={{ alignSelf: "flex-start" }} disabled={upload.isPending}>
-                Attach file (PDF, PNG, JPG, XLSX, EML · max 10 MB)
-                <input hidden type="file" accept=".pdf,.png,.jpg,.jpeg,.xlsx,.eml" onChange={onFile} />
-              </Button>
-            )}
+            <AttachmentList taskId={task.id} attachments={attachments} />
+            {allowed.has("attach") && <AttachmentPicker taskId={task.id} label="Choose files (PDF, PNG, JPG, XLSX, EML · max 10 MB)" />}
             <Divider />
             <Typography variant="h3" component="h2">Comments</Typography>
             {comments.length === 0 ? <Typography variant="body2" color="text.secondary">No comments yet.</Typography> : (
@@ -259,12 +238,8 @@ export function TaskDetailDialog({ taskId, onClose }: { taskId: number | null; o
                 ))}
               </Stack>
             )}
-            {allowed.has("comment") && (
-              <Stack direction="row" spacing={1}>
-                <TextField label="Add a comment" value={comment} onChange={(e) => setComment(e.target.value)} multiline />
-                <Button variant="outlined" disabled={!comment.trim() || addComment.isPending} onClick={() => addComment.mutate()}>Post</Button>
-              </Stack>
-            )}
+            {comments.some((c) => c.body === HIDDEN_TEXT) && <HiddenTextNote />}
+            {allowed.has("comment") && <CommentComposer taskId={task.id} onPosted={refresh} />}
           </Stack>
         )}
       </DialogContent>

@@ -11,7 +11,7 @@ import { DataTable, type Column } from "../../components/DataTable";
 import { DateTimeText } from "../../components/DateTimeText";
 import { acknowledgmentLabel, TASK_PRIORITY_LABEL, STATUS_LABEL, VERIFICATION_LABEL } from "./labels";
 import { SlaBadge } from "./SlaBadge";
-import { DailyActivities } from "./DailyActivities";
+import { DailyActivities, useDailyActivities } from "./DailyActivities";
 import { SourceBadge } from "./SourceBadge";
 import { TaskFormDialog } from "./TaskFormDialog";
 
@@ -34,6 +34,7 @@ export function TasksPage() {
   const [priority, setPriority] = useState("");
   const [assignee, setAssignee] = useState("");
   const [department, setDepartment] = useState("");
+  const [responsibility, setResponsibility] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [creating, setCreating] = useState(false);
@@ -54,8 +55,20 @@ export function TasksPage() {
   const params: TaskListParams = { ...filters, page: page + 1, source: split ? "manual" : source };
   const { data, isFetching, error } = useQuery({
     queryKey: ["tasks", params], queryFn: () => tasksApi.list(params), placeholderData: keepPreviousData,
+    // A manual task belongs to no responsibility: with one chosen, only the scheduled table has matches.
+    enabled: !(split && responsibility),
   });
+  const manualHidden = split && responsibility !== "";
   const reset = (setter: (v: string) => void) => (value: string) => { setter(value); setPage(0); };
+  // Scheduled responsibilities (Received tab): the options are the responsibilities of today's generated activities.
+  const activities = useDailyActivities(from, to).data?.activities ?? [];
+  const responsibilityOptions = [...new Map(activities.flatMap((a) => (a.responsibility ? [[a.responsibility.id, a.responsibility.name] as const] : []))).entries()]
+    .sort((x, y) => x[1].localeCompare(y[1]));
+  const anyFilter = [search, status, priority, assignee, department, from, to, responsibility, source].some((v) => v !== "");
+  const resetAll = () => {
+    setSearch(""); setStatus(""); setPriority(""); setAssignee(""); setDepartment(""); setFrom(""); setTo("");
+    setResponsibility(""); setSource(""); setPage(0);
+  };
 
   const columns: Column<Task>[] = [
     { key: "title", header: "Task", render: (t) => <Stack><strong>{t.title}</strong><Typography variant="caption" color="text.secondary">{t.reference}</Typography></Stack> },
@@ -93,9 +106,16 @@ export function TasksPage() {
           <MenuItem value="">All priorities</MenuItem>
           {TASK_PRIORITIES.map((p) => <MenuItem key={p} value={p}>{TASK_PRIORITY_LABEL[p]}</MenuItem>)}
         </TextField>
+        {split && (
+          <TextField select label="Scheduled responsibility" value={responsibility} onChange={(e) => setResponsibility(e.target.value)} sx={{ minWidth: 200 }}>
+            <MenuItem value="">All responsibilities</MenuItem>
+            {responsibilityOptions.map(([id, name]) => <MenuItem key={id} value={String(id)}>{name}</MenuItem>)}
+          </TextField>
+        )}
         <Button variant="text" onClick={() => setMoreFilters((v) => !v)} aria-expanded={moreFilters}>
           {moreFilters ? "Fewer filters" : "More filters"}
         </Button>
+        <Button variant="text" onClick={resetAll} disabled={!anyFilter}>Reset filters</Button>
       </Stack>
       <Collapse in={moreFilters} unmountOnExit>
       <Stack direction={{ xs: "column", md: "row" }} spacing={2}>
@@ -126,13 +146,13 @@ export function TasksPage() {
       {split ? (
         <>
           <Typography variant="h3" component="h2">Daily / scheduled responsibilities</Typography>
-          <DailyActivities />
+          <DailyActivities filters={{ search, status, responsibility, from, to }} />
           <Typography variant="h3" component="h2">Assigned tasks</Typography>
           <DataTable
             caption="Assigned tasks"
-            columns={columns} rows={data?.results ?? []} getRowId={(t) => t.id} loading={isFetching}
-            total={data?.count ?? 0} page={page} onPageChange={setPage}
-            emptyMessage="No tasks are assigned to you."
+            columns={columns} rows={manualHidden ? [] : data?.results ?? []} getRowId={(t) => t.id} loading={isFetching && !manualHidden}
+            total={manualHidden ? 0 : data?.count ?? 0} page={page} onPageChange={setPage}
+            emptyMessage={manualHidden ? "Manually assigned tasks belong to no responsibility. Clear the responsibility filter to see them." : anyFilter ? "No tasks match these filters." : "No tasks are assigned to you."}
           />
         </>
       ) : (
@@ -140,7 +160,7 @@ export function TasksPage() {
           caption={view === "sent" ? "Sent tasks" : "All permitted tasks"}
           columns={columns} rows={data?.results ?? []} getRowId={(t) => t.id} loading={isFetching}
           total={data?.count ?? 0} page={page} onPageChange={setPage}
-          emptyMessage={view === "sent" ? "You have not sent any tasks." : "No tasks match these filters."}
+          emptyMessage={anyFilter ? "No tasks match these filters." : view === "sent" ? "You have not sent any tasks." : "No tasks match these filters."}
         />
       )}
       <TaskFormDialog

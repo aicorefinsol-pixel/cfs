@@ -75,3 +75,43 @@ def inspect_upload(upload) -> CheckedUpload:
     return CheckedUpload(
         original_filename=name[:255], size_bytes=upload.size, sha256=digest.hexdigest()
     )
+
+
+IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}
+
+
+def image_content_type(attachment) -> str | None:
+    """The image type of a stored attachment, or None when it is not a PNG/JPG/JPEG whose own
+    bytes agree with its name. The stored file is never served as anything else."""
+    extension = PurePath(attachment.original_filename or "").suffix.lower()
+    content_type = IMAGE_TYPES.get(extension)
+    if content_type is None or not attachment.file:
+        return None
+    try:
+        with attachment.file.open("rb") as handle:
+            head = handle.read(16)
+    except (FileNotFoundError, OSError):
+        return None
+    return content_type if _signature_ok(extension, head, lambda: b"") else None
+
+
+def with_evidence_flag(queryset):
+    """Annotate attachments with `used_as_evidence` (one EXISTS sub-query for the whole list, so a
+    list of attachments costs one query, not one per file)."""
+    from django.db.models import Exists, OuterRef
+
+    from .models import CompletionReviewRequest
+
+    return queryset.annotate(
+        used_as_evidence=Exists(CompletionReviewRequest.objects.filter(evidence=OuterRef("pk")))
+    )
+
+
+def is_completion_evidence(attachment) -> bool:
+    """True when a completion review points at this file. Uses the list annotation when present."""
+    flag = getattr(attachment, "used_as_evidence", None)
+    if flag is not None:
+        return bool(flag)
+    from .models import CompletionReviewRequest
+
+    return CompletionReviewRequest.objects.filter(evidence=attachment).exists()

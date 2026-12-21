@@ -17,6 +17,10 @@ export const BALANCE_PERMS = [PERM.viewLeaveBalance];
 /** Departments whose members see the Business Leads page (menu entry and heading) as "Leads" instead of "CFS Leads". */
 export const LEADS_LABEL_DEPARTMENTS = ["OPS", "LOAN", "INS", "HR"];
 
+/** Dec 2026: menu entries removed department by department (the pages and their permissions are untouched). */
+const OPS = ["OPS"];
+const VERIFICATION_HIDDEN_DEPARTMENTS = ["OPS", "INS", "LOAN"];
+
 export interface NavItem { label: string; to: string; perm?: string;
   anyPerms?: string[];
   /** Insurance screens: shown only when the server reports insurance access (/auth/me insurance_access). */
@@ -31,6 +35,13 @@ export interface NavItem { label: string; to: string; perm?: string;
   departments?: string[];
   /** A different label for members of these departments. */
   departmentLabel?: { departments: string[]; label: string };
+  /**
+   * Hidden (menu only; the route and its permission stay as they are) for members of these departments.
+   * Applies to every role alike, an Admin included (business rule, Dec 2026): an Admin filed in OPS, HR,
+   * INS or LOAN follows that department's menu; a Super Admin with NO department keeps every entry
+   * (no department means nothing is hidden).
+   */
+  hideForDepartments?: string[];
   /** Extra path prefixes that highlight this item (detail pages reached from it). */
   activeFor?: string[]; }
 export const NAV_ITEMS: NavItem[] = [
@@ -38,12 +49,12 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "My profile", to: "/profile" },
   { label: "Tasks", to: "/tasks", anyPerms: [PERM.createTask, PERM.viewAllTasks, PERM.viewTeamTasks, PERM.viewOwnTasks] },
   { label: "My overdue cases", to: "/overdue-cases" },
-  { label: "Overdue review queue", to: "/overdue-cases/review", anyPerms: [PERM.reviewTeamOverdueCases, PERM.reviewAllOverdueCases] },
+  { label: "Overdue review queue", to: "/overdue-cases/review", anyPerms: [PERM.reviewTeamOverdueCases, PERM.reviewAllOverdueCases], hideForDepartments: OPS },
   { label: "Responsibilities", to: "/responsibilities", anyPerms: [PERM.viewAllResponsibilities, PERM.manageTeamResponsibilities, PERM.manageAllResponsibilities, PERM.viewOwnResponsibilities] },
-  { label: "Schedules", to: "/schedules", anyPerms: [PERM.viewAllResponsibilities, PERM.manageTeamResponsibilities, PERM.manageAllResponsibilities] },
-  { label: "Employees", to: "/employees", anyPerms: [PERM.viewAllEmployees, PERM.viewTeamEmployees] },
+  { label: "Schedules", to: "/schedules", anyPerms: [PERM.viewAllResponsibilities, PERM.manageTeamResponsibilities, PERM.manageAllResponsibilities], hideForDepartments: OPS },
+  { label: "Employees", to: "/employees", anyPerms: [PERM.viewAllEmployees, PERM.viewTeamEmployees], hideForDepartments: OPS },
   { label: "KRA performance", to: "/performance/months", anyPerms: [PERM.managePerformance, PERM.finalizePerformance, PERM.reopenPerformance] },
-  { label: "KRA configuration", to: "/performance/config", anyPerms: [PERM.configureKpis, PERM.approveKpiConfig] },
+  { label: "KRA configuration", to: "/performance/config", anyPerms: [PERM.configureKpis, PERM.approveKpiConfig], hideForDepartments: ["HR"] },
   { label: "Leave policy", to: "/leave/policy", anyPerms: LEAVE_CONFIG_PERMS },
   { label: "Leave entitlements", to: "/leave/entitlements", anyPerms: ENTITLEMENT_PERMS },
   { label: "Leave balances", to: "/leave/balances", anyPerms: BALANCE_PERMS },
@@ -54,7 +65,7 @@ export const NAV_ITEMS: NavItem[] = [
   // Dec 2026: HR maintains the Company Calendar; Admin and Boss read it (the server enforces who may change it).
   { label: "Company calendar", to: "/admin/calendar", anyRoles: ["HR", "Admin", "Boss"] },
   { label: "Option lists", to: "/admin/option-lists", anyPerms: [PERM.manageClientOptions, PERM.manageCrmOptions] },
-  { label: "Operations monitor", to: "/admin/operations", anyPerms: [PERM.manageAllTasks, PERM.manageTeamTasks] },
+  { label: "Operations monitor", to: "/admin/operations", anyPerms: [PERM.manageAllTasks, PERM.manageTeamTasks], hideForDepartments: OPS },
   { label: "Command center", to: "/admin/command-center", perm: PERM.manageAllTasks },
 
   {label: "Lead Management", to: "/leads", anyPerms: [PERM.viewAllLeads],},
@@ -62,19 +73,20 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Leads", to: "/rm-workspace", perm: PERM.workOwnLeads, activeFor: ["/my-leads", "/business-leads"] },
   // 18 Oct coordinated implementation
   { label: "Lead Rotation", to: "/leads/rotation", perm: PERM.importLeads, activeFor: ["/leads/import"] },
-  { label: "Completion reviews", to: "/completion-reviews", anyPerms: [PERM.manageTeamTasks, PERM.manageAllTasks, PERM.editAllTasks] },
+  { label: "Completion reviews", to: "/completion-reviews", anyPerms: [PERM.manageTeamTasks, PERM.manageAllTasks, PERM.editAllTasks], hideForDepartments: OPS },
   { label: "Clients", to: "/clients", anyPerms: [PERM.workOwnClients, PERM.viewAllClients, PERM.deptVerifyKyc] },
-  { label: "Review schedule", to: "/clients/review-schedule", perm: PERM.workOwnClients, excludeRoles: ["Boss"] },
+  { label: "Review schedule", to: "/clients/review-schedule", perm: PERM.workOwnClients, excludeRoles: ["Boss"],
+    departmentLabel: { departments: ["RM"], label: "Review Portfolio Summary" } },
   { label: "Portfolio reviews", to: "/clients/reviews", anyPerms: [PERM.approvePortfolioReview, PERM.recommendPortfolioReview], excludeRoles: ["Boss"] },
   // Hidden from the Loan role's menu; the route itself stays open to every verifier (department capability included).
-  { label: "Transaction verification", to: "/crm/transactions", anyPerms: [PERM.verifyTransaction, PERM.deptVerifyTransactions], excludeRoles: ["Loan"] },
+  { label: "Transaction verification", to: "/crm/transactions", anyPerms: [PERM.verifyTransaction, PERM.deptVerifyTransactions], excludeRoles: ["Loan"], hideForDepartments: VERIFICATION_HIDDEN_DEPARTMENTS },
   // Dec 2026: an RM works from "My pipeline" (lead pipeline, client opportunities, pending closure); the older
   // Pipeline list stays for the people who only view every RM's activity, so nobody sees two entries.
   { label: "My pipeline", to: "/crm/rm-pipeline", perm: PERM.workOwnActivities },
   { label: "Pipeline", to: "/crm/pipeline", anyPerms: [PERM.viewAllActivities], hideWithPerm: PERM.workOwnActivities },
   { label: "Source analytics", to: "/leads/source-analytics", perm: PERM.viewLeadSource },
   { label: "IAPs", to: "/crm/iaps", anyPerms: [PERM.workOwnActivities, PERM.viewAllActivities] },
-  { label: "IAP verification", to: "/crm/iap-review", perm: PERM.verifyIapSession },
+  { label: "IAP verification", to: "/crm/iap-review", perm: PERM.verifyIapSession, hideForDepartments: ["HR"] },
   // HR Performance (H05-H07): HR submits, Admin verifies, the Boss reads. Role-based; the server enforces it.
   // HR IAP event workflow (Dec 2026): HR works Pre-IAP Leads and the IAP Recorder; Admin and Boss read.
   { label: "IAP Management", to: "/hr-iap", anyRoles: ["HR"], excludeRoles: ["Boss"] },
@@ -85,7 +97,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Hiring requirements", to: "/hr-hiring", anyRoles: ["Admin", "Boss"], activeFor: ["/hr-hiring/requirements"] },
   { label: "H10 hiring matrix", to: "/admin/hr-hiring/matrix", anyRoles: ["Admin", "Boss"] },
   { label: "SLA reason review", to: "/reason-review", anyRoles: ["HR", "Admin", "Boss"] },
-  { label: "My IAP submissions", to: "/hr-performance", anyRoles: ["HR"], excludeRoles: ["Boss"] },
+  { label: "My IAP submissions", to: "/hr-performance", anyRoles: ["HR"], excludeRoles: ["Boss"], hideForDepartments: ["HR"] },
   { label: "HR IAP submissions", to: "/hr-performance/review", anyRoles: ["Admin", "Boss"] },
   { label: "My dashboard", to: "/crm/my-dashboard", perm: PERM.workOwnActivities },
   { label: "My schedule", to: "/crm/my-schedule", perm: PERM.workOwnActivities },
@@ -150,6 +162,7 @@ export function visibleNavItems(hasPerm: (perm: string) => boolean, rolesOrAcces
     && (!item.insuranceAccess || access.insuranceAccess === true)
     && !(item.excludeRoles ?? []).some((role) => roles.includes(role))
     && (!item.anyRoles || item.anyRoles.some((role) => roles.includes(role)))
-    && (!item.departments || item.departments.includes(dept)))
+    && (!item.departments || item.departments.includes(dept))
+    && !item.hideForDepartments?.includes(dept))
     .map((item) => (item.departmentLabel?.departments.includes(dept) ? { ...item, label: item.departmentLabel.label } : item));
 }
