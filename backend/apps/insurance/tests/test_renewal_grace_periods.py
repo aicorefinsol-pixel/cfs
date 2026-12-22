@@ -126,6 +126,24 @@ def test_grace_days_by_type(options, life):
     assert renewal_dates.grace_days_for(None) == 0
 
 
+def test_case_api_overdue_flag_follows_the_type_grace_period(policy_due, life, options):
+    from apps.insurance.api.renewal_serializers import RenewalCaseSerializer
+
+    life_policy = _typed(policy_due, life)
+    health_policy = _typed(policy_due, options["health"], name="Health customer")
+    run(TODAY)
+    life_case = case_of(life_policy)
+    health_case = case_of(health_policy)
+    life_due = life_case.due_date
+    health_due = health_case.due_date
+
+    # The API's live badge follows the same inclusive last-grace-day rule as the scheduler.
+    assert RenewalCaseSerializer(life_case, context={"today": life_due + timedelta(days=30)}).data["is_overdue"] is False
+    assert RenewalCaseSerializer(life_case, context={"today": life_due + timedelta(days=31)}).data["is_overdue"] is True
+    assert RenewalCaseSerializer(health_case, context={"today": health_due + timedelta(days=15)}).data["is_overdue"] is False
+    assert RenewalCaseSerializer(health_case, context={"today": health_due + timedelta(days=16)}).data["is_overdue"] is True
+
+
 def test_reports_status_overdue_filter_follows_the_grace(policy_due, life, rm, as_user):
     policy = _typed(policy_due, life)
     due = TODAY + timedelta(days=10)
