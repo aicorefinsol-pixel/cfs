@@ -4,6 +4,13 @@ from .. import selectors
 from .call_serializers import serialize_call, serialize_closure_for_rm
 
 
+class RmLeadInsuranceTypeSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    code = serializers.CharField()
+    label = serializers.CharField()
+    requires_details = serializers.BooleanField()
+
+
 class RmLeadSerializer(serializers.Serializer):
     """What a Relationship Manager may see. No source, no marketing remarks, no marketing history,
     no version/audit data. Call history preserves notes/times but hides other RMs' names."""
@@ -15,6 +22,8 @@ class RmLeadSerializer(serializers.Serializer):
     email = serializers.CharField()
     city = serializers.CharField()
     product_interest = serializers.CharField()
+    insurance_type = RmLeadInsuranceTypeSerializer(read_only=True, allow_null=True)
+    insurance_type_details = serializers.CharField()
     stage = serializers.CharField()
     assigned_at = serializers.DateTimeField(allow_null=True)
     call_history = serializers.SerializerMethodField()
