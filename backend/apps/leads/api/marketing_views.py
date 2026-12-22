@@ -10,6 +10,7 @@ from apps.core.errors import FieldValidationError
 from apps.core.pagination import StandardPagination
 from apps.core.permissions import require_any_perm, require_perm
 from apps.core.serializers import ErrorSerializer
+from apps.insurance.models import InsuranceOption, OptionKind
 
 from .. import perms, selectors, services
 from ..errors import LeadNotFound
@@ -145,6 +146,21 @@ class AssignableRmListView(ListAPIView):
 
     def get_queryset(self):
         return selectors.assignable_rms()
+
+
+class LeadInsuranceTypeChoicesView(GenericAPIView):
+    """Active managed insurance types for Marketing lead capture and editing."""
+
+    permission_classes = [require_any_perm(perms.CREATE_LEAD, perms.EDIT_LEAD_DETAILS)]
+
+    @extend_schema(tags=["leads"], responses={200: dict})
+    def get(self, request):
+        return Response([
+            {"id": row.id, "code": row.code, "label": row.label, "requires_details": row.requires_details}
+            for row in InsuranceOption.objects.filter(
+                kind=OptionKind.INSURANCE_TYPE, is_active=True
+            ).order_by("sort_order", "label", "id")
+        ])
 
 
 class LeadSourceChoicesView(GenericAPIView):
