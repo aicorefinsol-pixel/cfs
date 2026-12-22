@@ -44,17 +44,17 @@ describe("Lead management lists", () => {
     );
     renderApp("/business-leads");
     expect(await screen.findByText("LD-000005", { exact: false })).toBeInTheDocument();
-    expect(screen.queryByRole("tab", { name: "All leads" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "All pipeline" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("tab", { name: "Sent by me" }));
     await waitFor(() => expect(views).toContain("sent"));
     expect(views[0]).toBe("received");
   });
 
-  it("Admin sees the All leads tab", async () => {
+  it("Admin sees the All pipeline tab", async () => {
     server.use(signedInAs("Admin"), http.get("*/api/v1/lead-management/", () => HttpResponse.json({ results: [] })));
     renderApp("/business-leads");
-    expect(await screen.findByRole("tab", { name: "All leads" })).toBeInTheDocument();
-    expect(await screen.findByText("No leads in this view.")).toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: "All pipeline" })).toBeInTheDocument();
+    expect(await screen.findByText("No CFS Pipeline entries in this view.")).toBeInTheDocument();
   });
 });
 

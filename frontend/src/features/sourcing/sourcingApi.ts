@@ -22,7 +22,7 @@ export interface TransactionCandidate {
 export interface InsuranceTypeOption { id: number; code: string; label: string; requires_details: boolean }
 
 export interface SourcedProspect {
-  id: number; product: SourcingProduct; name: string; mobile: string; details: string;
+  id: number; product: SourcingProduct; name: string; organization_name: string; mobile: string; details: string;
   estimated_value: string | null; status: SourcingStatus; status_label: string;
   source_employee: EmpRef | null; processing_employee: EmpRef | null;
   processing_department: { id: number; code: string; name: string };
@@ -36,7 +36,7 @@ export interface SourcedProspect {
 export interface SourcingEvent { id: string; origin: "sourcing" | "insurance"; kind: string; old_status: string; new_status: string; note: string; meta?: Record<string, unknown>; actor_name: string | null; created_at: string }
 export interface CommonTarget { id: number; code: "I15" | "I16" | "I17" | "I18"; effective_from: string; version: number; target_value: string; min_average_ticket: string | null; weight: string; reason: string; created_at: string }
 export interface SubmitInput {
-  product: SourcingProduct; name: string; mobile: string; details?: string; estimated_value?: string | null;
+  product: SourcingProduct; name: string; /** Optional organization metadata; not collected on the company-sourcing form. */ organization_name?: string; mobile: string; details?: string; estimated_value?: string | null;
   /** Insurance only: required by the server. */
   insurance_type?: number; insurance_type_details?: string;
   /** SIP / Lumpsum: required responsible RM. Loan: optional referring RM. */

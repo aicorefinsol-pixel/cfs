@@ -27,7 +27,7 @@ const STATUS: Record<HealthStatus, { label: string; color: "success" | "error" |
 const CHECK_NAME: Record<string, string> = { api: "API", database: "Database", redis: "Redis", celery_workers: "Celery workers" };
 
 export const QUICK_ACTIONS = [
-  { label: "Operations monitor", to: "/admin/operations" },
+  { label: "CFS Monitor", to: "/admin/operations" },
   { label: "Tasks", to: "/tasks" },
   { label: "Responsibilities", to: "/responsibilities" },
   { label: "Schedules", to: "/schedules" },
@@ -273,7 +273,7 @@ export function CommandCenterPage() {
           <Section title="Employees">
             <DataTable caption="Employee summary" columns={employeeColumns} rows={data.employees} getRowId={(r) => r.employee.id}
               loading={summary.isFetching} total={data.employees.length} page={0} onPageChange={() => undefined} emptyMessage="No active employees." />
-            <Button size="small" component={RouterLink} to="/admin/operations" sx={{ mt: 1 }}>Open the Operations monitor for details</Button>
+            <Button size="small" component={RouterLink} to="/admin/operations" sx={{ mt: 1 }}>Open the CFS Monitor for details</Button>
             {selected && <EmployeeDrillDown employee={selected} filters={filters} onClose={() => setSelected(null)} />}
           </Section>
 

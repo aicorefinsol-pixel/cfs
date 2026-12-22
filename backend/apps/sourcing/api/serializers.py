@@ -191,6 +191,9 @@ class TransactionCandidateSerializer(serializers.Serializer):
 class SubmitSerializer(serializers.Serializer):
     product = serializers.ChoiceField(choices=Product.choices)
     name = serializers.CharField(max_length=150, required=False, allow_blank=True, default="")
+    organization_name = serializers.CharField(
+        max_length=150, required=False, allow_blank=True, default=""
+    )  # optional metadata on company-sourcing leads
     mobile = serializers.CharField(max_length=24, required=False, allow_blank=True, default="")
     details = serializers.CharField(max_length=2000, allow_blank=True, required=False, default="")
     estimated_value = serializers.DecimalField(

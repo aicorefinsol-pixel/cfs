@@ -1,7 +1,8 @@
 import { api, apiUpload } from "./apiClient";
-import type { CalendarChange, CalendarMonth, PipelineDetail, PipelineList, PipelineProduct, PipelineProposal, SourceAnalytics, SourceJourney } from "./types";
+import type { CalendarChange, CalendarMonth, PipelineDetail, PipelineList, PipelineMeeting, PipelineScoring, PipelineProduct, PipelineProposal, SourceAnalytics, SourceJourney } from "./types";
 import type { DailyAccess, DailyProgressView, DailyRemarkInput, DailyRemarkSaved, DailyTeamView } from "./types";
-import type { ActivityContextRow, PortfolioChangeRow, ReviewHistoryRow, FlowParams, FlowReport, ReviewScheduleRow, ReviewScheduleState, AppNotification, AssigneeOption, AuditEntry, CommandCenterEmployeeDetail, CommandCenterFilters, CommandCenterHealth, CommandCenterSummary, SlaAttention, DailyActivityList, EmployeeAssignedTasks, EmployeeDailyActivities, OperationsSummary, OwnerAssignmentResult, ResponsibilitySetupResult, TeamOperationsSummary, CalendarDayKind, CompanyCalendar, DailyLogin, Department, DepartmentInput, Employee, EmployeeInput, EmployeeUpdateInput, Me, OverdueCase, OverdueCaseFilters, OverdueReasonInput, OverdueReviewInput, Paginated, OwnResponsibility, RecurringSchedule, Responsibility, ResponsibilityInput, ResponsibilityOwner, ResponsibilitySetupInput, Role, ScheduleCreateInput, ScheduleOccurrence, Task, TaskAttachment, TaskComment, TaskCategory, TaskCreateInput, TaskDetail, TaskSla, TaskTemplate, TaskView, SlaPreviewInput, User, UserCreateInput, UserUpdateInput,AssignableLeadRm,
+import type { LoginHistoryEntry } from "./types";
+import type { ActivityContextRow, PortfolioChangeRow, ReviewHistoryRow, FlowParams, FlowReport, ReviewScheduleRow, ReviewScheduleState, AppNotification, AssigneeOption, AuditEntry, CommandCenterEmployeeDetail, CommandCenterFilters, CommandCenterHealth, CommandCenterSummary, SlaAttention, DailyActivityList, EmployeeAssignedTasks, EmployeeDailyActivities, OperationsSummary, OwnerAssignmentResult, ResponsibilitySetupResult, TeamOperationsSummary, CalendarDayKind, CompanyCalendar, DailyLogin, Department, DepartmentInput, Employee, EmployeeInput, EmployeeUpdateInput, Me, OverdueCase, OverdueCaseFilters, OverdueDecisionInput, OverdueReasonInput, OverdueReviewInput, Paginated, OwnResponsibility, RecurringSchedule, Responsibility, ResponsibilityInput, ResponsibilityOwner, ResponsibilitySetupInput, Role, ScheduleCreateInput, ScheduleOccurrence, Task, TaskAttachment, TaskComment, TaskCategory, TaskCreateInput, TaskDetail, TaskSla, TaskTemplate, TaskView, SlaPreviewInput, User, UserCreateInput, UserUpdateInput,AssignableLeadRm,
 CallLogInput,
 CallVoidInput,
 ClosureDecisionInput,
@@ -19,7 +20,7 @@ MyLead,
 ActivityInput, ClientChoice, ClientDetail, ClientEventRow, ClientRow, ClosureRequestInput,
 CompletionReview, ClientIntakeInput, ClientIntakeResult, ConvertInput, ConvertPrefill, ConvertResult, CrmOptions, IncentivePlan,
 IncentiveStatement, LeadImportResult, PortfolioReview, PortfolioReviewDetail, PortfolioRow, ProposalLineInput,
-RmActivityRow, RmDaySummary, RmSummary, TransactionInput, TransactionRow, IntakeDecisionInput, IntakeReceipt, IntakeStaffingRow, MyIntakeRow, ReviewIntakeRow, EligibleActualEmployee, EligibleActualComponents, KpiActualEntryRow, ReviewNote, ReviewNoteInput, ActivityKind, ProductCategory, AwaitingFirstCall, MyWork, Appointment, AppointmentInput, IapFileInput, IapScheduleInput, IapScheduled, ScheduleEvent, VerificationHistoryRow, VerificationMode, VerificationRule, VerificationVerifier, IapDecision, IapInput, IapReviewSessionRow, IapRow, IapSessionInput, IapSessionRow, OpportunityInput, OpportunityRow,
+RmActivityRow, RmDaySummary, RmSummary, TransactionInput, TransactionRow, IntakeDecisionInput, IntakeReceipt, IntakeStaffingRow, MyIntakeRow, ReviewIntakeRow, EligibleActualEmployee, EligibleActualComponents, KpiActualEntryRow, ReviewNote, ReviewNoteInput, ActivityKind, ProductCategory, AwaitingFirstCall, MyWork, Appointment, AppointmentInput, IapFileInput, IapHandoverInput, IapTaskHandover, IapScheduleInput, IapScheduled, ScheduleEvent, VerificationHistoryRow, VerificationMode, VerificationRule, VerificationVerifier, IapDecision, IapInput, IapReviewSessionRow, IapRow, IapSessionInput, IapSessionRow, OpportunityInput, OpportunityRow,
 InsuranceContact,
 InsuranceContactInput,
 InsuranceEmployee,
@@ -108,6 +109,7 @@ export const scheduleApi = {
   cancel: (id: number, version: number, reason: string) =>
     api<Appointment>(`/crm/appointments/${id}/cancel/`, { method: "POST", body: { version, reason } }),
   complete: (id: number, version: number) => api<Appointment>(`/crm/appointments/${id}/complete/`, { method: "POST", body: { version } }),
+  taskHandover: (taskId: number) => api<IapTaskHandover>(`/crm/iap-tasks/${taskId}/handover/`),
   iapScheduled: (status?: string) => api<IapScheduled[]>("/crm/iap-schedule/", { query: status ? { status } : {} }),
   scheduleIap: (iapId: number, input: IapScheduleInput) => api<IapScheduled>(`/crm/iaps/${iapId}/schedule/`, { method: "POST", body: input }),
   rescheduleIap: (id: number, version: number, starts_at: string, ends_at: string) =>
@@ -115,6 +117,14 @@ export const scheduleApi = {
   cancelIap: (id: number, version: number, reason: string) =>
     api<IapScheduled>(`/crm/iap-schedule/${id}/cancel/`, { method: "POST", body: { version, reason } }),
   fileIap: (id: number, input: IapFileInput) => api<IapScheduled>(`/crm/iap-schedule/${id}/file/`, { method: "POST", body: input }),
+  submitHandover: (id: number, input: IapHandoverInput) => {
+    const form = new FormData();
+    form.append("version", String(input.version)); form.append("held_on", input.held_on);
+    form.append("attendee_count", String(input.attendee_count)); form.append("file", input.file);
+    if (input.notes) form.append("notes", input.notes);
+    if (input.confirm_distinct) form.append("confirm_distinct", "true");
+    return apiUpload<IapScheduled>(`/crm/iap-schedule/${id}/handover/`, form);
+  },
   linkIap: (id: number, version: number, session: number) => api<IapScheduled>(`/crm/iap-schedule/${id}/link/`, { method: "POST", body: { version, session } }),
 };
 
@@ -146,6 +156,8 @@ export const usersApi = {
 export const rolesApi = { list: () => api<Role[]>("/roles/") };
 
 export interface AuditParams { page?: number; action?: string; entity_type?: string; entity_id?: string; from?: string; to?: string; }
+export interface LoginHistoryParams { page?: number; outcome?: string; email?: string; from?: string; to?: string; }
+export const loginHistoryApi = { list: (params: LoginHistoryParams) => api<Paginated<LoginHistoryEntry>>("/login-history/", { query: { ...params } }) };
 export const auditApi = { list: (params: AuditParams) => api<Paginated<AuditEntry>>("/audit-log/", { query: { ...params } }) };
 
 export interface EmployeeListParams { page?: number; page_size?: number; search?: string; department?: number | string; is_active?: boolean | string; has_login?: boolean | string; }
@@ -232,7 +244,7 @@ export const notificationsApi = {
 // --- Phase 5 ---
 export const responsibilitiesApi = {
   /** `search` filters by name or code in the database over the whole allowed set (never one page). */
-  list: (params: { search?: string; department?: number | string; is_active?: boolean; owner?: number | string } = {}) =>
+  list: (params: { search?: string; department?: number | string; is_active?: boolean; owner?: number | string; include_deleted?: boolean } = {}) =>
     api<Responsibility[]>("/responsibilities/", { query: { ...params } }),
   /** Admin only (enforced by the server): soft delete = deactivate + mark deleted; history is kept. */
   remove: (id: number) => api<Responsibility>(`/responsibilities/${id}/`, { method: "DELETE" }),
@@ -302,6 +314,9 @@ export const overdueCasesApi = {
     api<OverdueCase>(`/overdue-cases/${id}/submit/`, { method: "POST", body: input }),
   review: (id: number, input: OverdueReviewInput) =>
     api<OverdueCase>(`/overdue-cases/${id}/review/`, { method: "POST", body: input }),
+  /** Dec 2026: accept, reject or ask the employee to clarify (remark required for the last two). */
+  decide: (id: number, input: OverdueDecisionInput) =>
+    api<OverdueCase>(`/overdue-cases/${id}/decide/`, { method: "POST", body: input }),
 };
 
 // --- Lead Management ---
@@ -404,6 +419,17 @@ export const clientsApi = {
   reviewDetail: (reviewId: number) => api<PortfolioReviewDetail>(`/clients/reviews/${reviewId}/`),
   saveDraft: (reviewId: number, body: { version: number; notes?: string; confirms_no_change: boolean; lines: ProposalLineInput[] }) =>
     api<PortfolioReviewDetail>(`/clients/reviews/${reviewId}/draft/`, { method: "PUT", body }),
+  /** 19 Dec 2026: submit the draft round as Date - As of + Reason + Attachment (multipart). */
+  submitSummary: (reviewId: number, input: { version: number; as_of_date: string; reason: string; nothing_changes: boolean; attachment: File | null }) => {
+    const form = new FormData();
+    form.append("version", String(input.version));
+    if (input.as_of_date) form.append("as_of_date", input.as_of_date);
+    form.append("reason", input.reason);
+    form.append("nothing_changes", input.nothing_changes ? "true" : "false");
+    if (input.attachment) form.append("attachment", input.attachment);
+    return apiUpload<PortfolioReview>(`/clients/reviews/${reviewId}/submit-summary/`, form);
+  },
+  summaryAttachmentUrl: (reviewId: number, summaryId: number) => `/api/v1/clients/reviews/${reviewId}/summaries/${summaryId}/attachment/`,
   reviseReview: (reviewId: number, version: number) => api<PortfolioReviewDetail>(`/clients/reviews/${reviewId}/revise/`, { method: "POST", body: { version } }),
   returnReview: (reviewId: number, body: { version: number; reason: string; recommendation?: string; field_comments: Record<string, string> }) =>
     api<PortfolioReviewDetail>(`/clients/reviews/${reviewId}/return/`, { method: "POST", body }),
@@ -514,6 +540,14 @@ export const pipelineApi = {
   respond: (proposalId: number, body: { version: number; response: string; interest_level?: string; objection?: string; next_followup_at?: string | null; expected_amount?: string }) => api<PipelineProposal>(`/crm/pipeline/proposals/${proposalId}/response/`, { method: "POST", body }),
   followup: (id: number, due_at: string, note = "") => api<{ id: number }>(`/crm/pipeline/${id}/followup/`, { method: "POST", body: { due_at, note } }),
   call: (id: number, body: { outcome: string; notes?: string; next_followup_at?: string | null }) => api<{ source: string; id: number }>(`/crm/pipeline/${id}/call/`, { method: "POST", body }),
+  // 19 Dec 2026: Meeting Follow-up.
+  bookMeeting: (id: number, body: { starts_at: string; ends_at: string; purpose: string; mode: string; location?: string; notes?: string }) =>
+    api<PipelineMeeting>(`/crm/pipeline/${id}/meetings/`, { method: "POST", body }),
+  meetingHeld: (id: number, appointmentId: number, version: number) =>
+    api<PipelineMeeting>(`/crm/pipeline/${id}/meetings/${appointmentId}/held/`, { method: "POST", body: { version } }),
+  meetingNotHeld: (id: number, appointmentId: number, body: { version: number; reason: string; starts_at: string; ends_at: string }) =>
+    api<PipelineMeeting>(`/crm/pipeline/${id}/meetings/${appointmentId}/not-held/`, { method: "POST", body }),
+  scoring: (id: number) => api<PipelineScoring>(`/crm/pipeline/${id}/scoring/`),
 };
 export const sourceJourneyApi = {
   journey: (leadId: number) => api<SourceJourney>(`/leads/${leadId}/source-journey/`),

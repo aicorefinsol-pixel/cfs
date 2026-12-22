@@ -51,7 +51,8 @@ function ContextSection<T>({ title, query, empty, isEmpty, note, children }: {
  * activity and open opportunities. Every request is a GET on an existing, scoped API; nothing is
  * inferred and nothing here changes the review. Activities and opportunities are shown only for the
  * RM they are credited to (an RM sees their own); a reassigned client's earlier ones are not widened. */
-export function ClientHistoryContext({ clientId, currentReviewId }: { clientId: number; currentReviewId: number }) {
+/** `lumpsum` is set only by the Summary workflow screen; Portfolio Changes and every other screen keep "AUM". */
+export function ClientHistoryContext({ clientId, currentReviewId, lumpsum = false }: { clientId: number; currentReviewId: number; lumpsum?: boolean }) {
   const { hasPerm } = useAuth();
   const sees = hasPerm(PERM.viewAllActivities);
   const changes = useQuery({ queryKey: ["ctx-changes", clientId], queryFn: () => clientsApi.portfolioChanges(clientId, 50), retry: false });
@@ -79,7 +80,7 @@ export function ClientHistoryContext({ clientId, currentReviewId }: { clientId: 
               </TableRow></TableHead>
               <TableBody>{rows.map((c) => (
                 <TableRow key={c.id}>
-                  <TableCell>{METRIC_LABEL[c.metric] ?? c.metric}</TableCell>
+                  <TableCell>{c.metric === "AUM" && lumpsum ? "Lumpsum" : METRIC_LABEL[c.metric] ?? c.metric}</TableCell>
                   <TableCell>{formatBusinessDate(c.new_as_of_date)}</TableCell>
                   <TableCell>
                     {value(c.old_state, c.old_amount)} → {value(c.new_state, c.new_amount, c.new_source_frequency, c.new_source_amount)}

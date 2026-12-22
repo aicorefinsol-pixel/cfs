@@ -286,7 +286,13 @@ def create_prospect(*, actor, data: dict, sourced_by=None, admin_sourced: bool =
     routed = sourced_by is not None or admin_sourced
     if not routed:
         _require_access(actor)
-    confidentiality.require_unrestricted(actor)  # prospects have no verified CRM link
+    # Dec 2026 (DM Insurance lead bug): the guard exists because the DIRECT path runs a duplicate
+    # lookup (_review_duplicates) whose answer could depend on a hidden RM-internal record. The
+    # routed path (company-wide lead form, any department incl. Digital Marketing, or an Admin
+    # without an employee) runs NO lookup, creates the prospect unassigned and reads nothing
+    # hidden, so refusing a Digital Marketing user there only broke their Insurance leads.
+    if not routed:
+        confidentiality.require_unrestricted(actor)  # prospects have no verified CRM link
     name = _text(data, "name", MAX_NAME, required=True)
     insurance_type = _option(
         OptionKind.INSURANCE_TYPE, data.get("insurance_type"), "insurance_type"

@@ -15,6 +15,7 @@ class LeadListSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     ref = serializers.CharField()
     name = serializers.CharField()
+    organization_name = serializers.CharField()
     phone = serializers.CharField(source="phone_raw")
     email = serializers.CharField()
     city = serializers.CharField()
@@ -105,6 +106,7 @@ class LeadDetailSerializer(LeadListSerializer):
 
 class LeadCreateSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=150)
+    organization_name = serializers.CharField(max_length=150)  # mandatory, never blank (Dec 2026)
     phone = serializers.CharField(max_length=32)
     email = serializers.CharField(max_length=254, required=False, allow_blank=True)
     city = serializers.CharField(max_length=100, required=False, allow_blank=True)
@@ -122,6 +124,7 @@ class LeadUpdateSerializer(serializers.Serializer):
     reason = serializers.CharField()
     override_reason = serializers.CharField(required=False, allow_blank=True)
     name = serializers.CharField(max_length=150, required=False)
+    organization_name = serializers.CharField(max_length=150, required=False)
     phone = serializers.CharField(max_length=32, required=False)
     email = serializers.CharField(max_length=254, required=False, allow_blank=True)
     city = serializers.CharField(max_length=100, required=False, allow_blank=True)

@@ -14,8 +14,16 @@ export const ENTITLEMENT_PERMS = [
 /** Leave Management phase 3: the separately registered view_leave_balance opens the balances screen. */
 export const BALANCE_PERMS = [PERM.viewLeaveBalance];
 
-/** Departments whose members see the Business Leads page (menu entry and heading) as "Leads" instead of "CFS Leads". */
-export const LEADS_LABEL_DEPARTMENTS = ["OPS", "LOAN", "INS", "HR"];
+/**
+ * Dec 2026: four tabs are hidden from the Admin menu (hide only: nothing is deleted and every route keeps working).
+ * Set this to false to show them to Admin again.
+ */
+export const HIDE_ADMIN_ONLY_TABS = true;
+
+/** True for an Admin who is not the Boss: the tabs flagged `hideForAdmin` are not listed for them. */
+export function hidesAdminOnlyTabs(roles: readonly string[]): boolean {
+  return HIDE_ADMIN_ONLY_TABS && roles.includes("Admin") && !roles.includes("Boss");
+}
 
 /** Dec 2026: menu entries removed department by department (the pages and their permissions are untouched). */
 const OPS = ["OPS"];
@@ -42,6 +50,13 @@ export interface NavItem { label: string; to: string; perm?: string;
    * (no department means nothing is hidden).
    */
   hideForDepartments?: string[];
+  /**
+   * Hidden (menu only; the route, the module, its APIs and its permissions all stay) for an ADMIN who is not also the
+   * Boss (a Boss holds the Admin role too and keeps the entry). Switched off by HIDE_ADMIN_ONLY_TABS below.
+   */
+  hideForAdmin?: boolean;
+  /** The label shown to everyone who does NOT hold the Admin role (the Boss holds Admin too and keeps `label`). */
+  nonAdminLabel?: string;
   /** Extra path prefixes that highlight this item (detail pages reached from it). */
   activeFor?: string[]; }
 export const NAV_ITEMS: NavItem[] = [
@@ -62,10 +77,11 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Users", to: "/admin/users", perm: PERM.manageUsers },
   { label: "Verification rules", to: "/admin/verification-rules", perm: PERM.manageVerificationRules },
   { label: "Audit log", to: "/admin/audit", perm: PERM.viewAuditLog },
+  { label: "Login history", to: "/admin/login-history", perm: PERM.viewAuditLog },
   // Dec 2026: HR maintains the Company Calendar; Admin and Boss read it (the server enforces who may change it).
   { label: "Company calendar", to: "/admin/calendar", anyRoles: ["HR", "Admin", "Boss"] },
   { label: "Option lists", to: "/admin/option-lists", anyPerms: [PERM.manageClientOptions, PERM.manageCrmOptions] },
-  { label: "Operations monitor", to: "/admin/operations", anyPerms: [PERM.manageAllTasks, PERM.manageTeamTasks], hideForDepartments: OPS },
+  { label: "CFS Monitor", to: "/admin/operations", anyPerms: [PERM.manageAllTasks, PERM.manageTeamTasks], hideForDepartments: OPS },
   { label: "Command center", to: "/admin/command-center", perm: PERM.manageAllTasks },
 
   {label: "Lead Management", to: "/leads", anyPerms: [PERM.viewAllLeads],},
@@ -83,31 +99,30 @@ export const NAV_ITEMS: NavItem[] = [
   // Dec 2026: an RM works from "My pipeline" (lead pipeline, client opportunities, pending closure); the older
   // Pipeline list stays for the people who only view every RM's activity, so nobody sees two entries.
   { label: "My pipeline", to: "/crm/rm-pipeline", perm: PERM.workOwnActivities },
-  { label: "Pipeline", to: "/crm/pipeline", anyPerms: [PERM.viewAllActivities], hideWithPerm: PERM.workOwnActivities },
+  { label: "RM Pipeline", to: "/crm/pipeline", anyPerms: [PERM.viewAllActivities], hideWithPerm: PERM.workOwnActivities },
   { label: "Source analytics", to: "/leads/source-analytics", perm: PERM.viewLeadSource },
   { label: "IAPs", to: "/crm/iaps", anyPerms: [PERM.workOwnActivities, PERM.viewAllActivities] },
   { label: "IAP verification", to: "/crm/iap-review", perm: PERM.verifyIapSession, hideForDepartments: ["HR"] },
   // HR Performance (H05-H07): HR submits, Admin verifies, the Boss reads. Role-based; the server enforces it.
   // HR IAP event workflow (Dec 2026): HR works Pre-IAP Leads and the IAP Recorder; Admin and Boss read.
   { label: "IAP Management", to: "/hr-iap", anyRoles: ["HR"], excludeRoles: ["Boss"] },
-  { label: "HR IAP events", to: "/hr-iap", anyRoles: ["Admin", "Boss"] },
+  { label: "HR IAP events", to: "/hr-iap", anyRoles: ["Admin", "Boss"], hideForAdmin: true },
   { label: "HR IAP settings", to: "/admin/hr-iap", anyRoles: ["Admin", "Boss"] },
   // HR Hiring (H10, Dec 2026): HR works assigned requirements; Admin manages; Boss reads.
   { label: "Hiring Workspace", to: "/hr-hiring", anyRoles: ["HR"], excludeRoles: ["Boss"], activeFor: ["/hr-hiring/requirements"] },
   { label: "Hiring requirements", to: "/hr-hiring", anyRoles: ["Admin", "Boss"], activeFor: ["/hr-hiring/requirements"] },
-  { label: "H10 hiring matrix", to: "/admin/hr-hiring/matrix", anyRoles: ["Admin", "Boss"] },
+  { label: "H10 hiring matrix", to: "/admin/hr-hiring/matrix", anyRoles: ["Admin", "Boss"], hideForAdmin: true },
   { label: "SLA reason review", to: "/reason-review", anyRoles: ["HR", "Admin", "Boss"] },
   { label: "My IAP submissions", to: "/hr-performance", anyRoles: ["HR"], excludeRoles: ["Boss"], hideForDepartments: ["HR"] },
-  { label: "HR IAP submissions", to: "/hr-performance/review", anyRoles: ["Admin", "Boss"] },
+  { label: "HR IAP submissions", to: "/hr-performance/review", anyRoles: ["Admin", "Boss"], hideForAdmin: true },
   { label: "My dashboard", to: "/crm/my-dashboard", perm: PERM.workOwnActivities },
   { label: "My schedule", to: "/crm/my-schedule", perm: PERM.workOwnActivities },
   { label: "RM dashboards", to: "/crm/rm-dashboards", perm: PERM.viewRmDashboards },
   { label: "KPI actuals", to: "/performance/actuals", perm: PERM.enterKpiActuals },
   { label: "Incentives", to: "/incentives", anyPerms: [PERM.viewIncentives, PERM.viewOwnIncentives] },
 
-  // The processing departments call the same page "Leads" (BusinessLeadsPage uses the same list for its heading).
-  { label: "CFS Leads", to: "/business-leads", hideWithPerm: PERM.workOwnLeads,
-    departmentLabel: { departments: LEADS_LABEL_DEPARTMENTS, label: "Leads" } },
+  // 19 Dec 2026: employee accounts see this page as "Leads"; Admin accounts keep "CFS Pipeline". Role based, by the signed-in user.
+  { label: "CFS Pipeline", nonAdminLabel: "Leads", to: "/business-leads", hideWithPerm: PERM.workOwnLeads },
   // Department-scoped like the server's can_view_loan_clients (the LOAN department); the role alone never adds it.
   { label: "Loan clients", to: "/loan-clients", departments: ["LOAN"] },
 
@@ -163,6 +178,10 @@ export function visibleNavItems(hasPerm: (perm: string) => boolean, rolesOrAcces
     && !(item.excludeRoles ?? []).some((role) => roles.includes(role))
     && (!item.anyRoles || item.anyRoles.some((role) => roles.includes(role)))
     && (!item.departments || item.departments.includes(dept))
-    && !item.hideForDepartments?.includes(dept))
-    .map((item) => (item.departmentLabel?.departments.includes(dept) ? { ...item, label: item.departmentLabel.label } : item));
+    && !item.hideForDepartments?.includes(dept)
+    && !(item.hideForAdmin && hidesAdminOnlyTabs(roles)))
+    .map((item) => {
+      const labelled = item.departmentLabel?.departments.includes(dept) ? { ...item, label: item.departmentLabel.label } : item;
+      return labelled.nonAdminLabel && !roles.includes("Admin") ? { ...labelled, label: labelled.nonAdminLabel } : labelled;
+    });
 }

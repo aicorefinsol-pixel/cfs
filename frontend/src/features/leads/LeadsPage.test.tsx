@@ -25,6 +25,30 @@ describe("Leads (Marketing / Admin)", () => {
     expect(screen.getByRole("button", { name: "New lead" })).toBeInTheDocument();
   });
 
+  it("lets Admin filter the view-only Lead Management list by Relationship Manager", async () => {
+    const assignedRmQueries: (string | null)[] = [];
+    server.use(
+      signedInAs("Admin"),
+      http.get("*/api/v1/leads/", ({ request }) => {
+        const assignedRm = new URL(request.url).searchParams.get("assigned_rm");
+        assignedRmQueries.push(assignedRm);
+        return HttpResponse.json(page(assignedRm === "5" ? [ROW] : []));
+      }),
+      http.get("*/api/v1/leads/assignable-rms/", () =>
+        HttpResponse.json([{ id: 5, full_name: "Ravi RM" }]),
+      ),
+      http.get("*/api/v1/leads/closure-requests/", () => HttpResponse.json(page([]))),
+    );
+
+    renderApp("/leads");
+    const filter = await screen.findByRole("combobox", { name: "Relationship Manager" });
+    await userEvent.click(filter);
+    await userEvent.click(await screen.findByRole("option", { name: "Ravi RM" }));
+
+    await waitFor(() => expect(assignedRmQueries).toContain("5"));
+    expect(await screen.findByRole("table", { name: "Leads" })).toHaveTextContent("L-000007");
+  });
+
   it("shows a duplicate warning from the server and allows an override with a reason", async () => {
     const bodies: Record<string, unknown>[] = [];
     server.use(

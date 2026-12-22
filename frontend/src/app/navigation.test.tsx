@@ -18,7 +18,7 @@ const EXPECTED: Record<RoleName, string[]> = {
     "Responsibilities",
     "Schedules",
     "Employees",
-    "Operations monitor",
+    "CFS Monitor",
     "Completion reviews",
   ],
 
@@ -34,6 +34,7 @@ const EXPECTED: Record<RoleName, string[]> = {
     "KRA performance",
     "KRA configuration",
     "Audit log",
+    "Login history",
     "Company calendar", // Dec 2026: HR maintains the Company Calendar
     "Completion reviews",
     "IAP verification", // N5 (27 Oct 2026): HR verifies RM IAP session evidence (accounts 0015)
@@ -58,23 +59,22 @@ const EXPECTED: Record<RoleName, string[]> = {
     "Users",
     "Verification rules", // P2 (27 Oct 2026): Admin configures who verifies which business
     "Audit log",
+    "Login history",
     "Company calendar",
     "Option lists",
-    "Operations monitor",
+    "CFS Monitor",
     "Command center",
     "Lead Management",
     "Completion reviews",
     "Clients",
     "Portfolio reviews",
-    "Pipeline",
+    "RM Pipeline",
     "Source analytics", // Dec 2026: Admin reads the lead-source funnel
     "IAPs",
-    "HR IAP events", // HR IAP event workflow: Admin reads events and evidence status
+    // Dec 2026: "HR IAP events", "H10 hiring matrix" and "HR IAP submissions" are hidden from the Admin menu (hide only; the Boss keeps them).
     "HR IAP settings", // DM coordinator and event-based period
     "Hiring requirements", // HR Hiring (H10): Admin creates and manages requirements
-    "H10 hiring matrix", // Admin edits (new versions); the Boss reads
     "SLA reason review", // consolidated overdue-reason review centre
-    "HR IAP submissions", // HR Performance H05-H07: Admin verifies HR submissions
     "RM dashboards",
     "Incentives",
   ],
@@ -98,10 +98,10 @@ const EXPECTED: Record<RoleName, string[]> = {
     "Tasks",
     "My overdue cases",
     "Responsibilities",
-    "Leads", // Dec 2026: the RM Workspace entry; replaces "My leads" and "CFS Leads" for an RM
+    "Leads", // Dec 2026: the RM Workspace entry; replaces "My leads" and "CFS Pipeline" for an RM
     "Clients",
     "Review schedule", // 31 Oct 2026: the RM's own clients due / overdue for a portfolio review
-    "My pipeline", // Dec 2026: lead pipeline, client opportunities, pending closure (replaces "Pipeline" for an RM)
+    "My pipeline", // Dec 2026: lead pipeline, client opportunities, pending closure (replaces "RM Pipeline" for an RM)
     "IAPs",
     "My dashboard",
     "My schedule", // P3 (27 Oct 2026): RM self-service appointments
@@ -116,9 +116,10 @@ const EXPECTED: Record<RoleName, string[]> = {
     "KRA performance",
     "KRA configuration",
     "Audit log",
+    "Login history",
     "Company calendar", // Dec 2026: read-only for Boss (HR maintains it)
     "Clients",
-    "Pipeline",
+    "RM Pipeline",
     "IAPs",
     "HR IAP events",
     "HR IAP settings",
@@ -137,7 +138,7 @@ const EXPECTED: Record<RoleName, string[]> = {
     "Clients",
     // P1 (27 Oct 2026): no role-wide verification any more; an MIS Executive filed under a
     // verifying department gets "Transaction verification" from its department capabilities.
-    "Pipeline",
+    "RM Pipeline",
     "IAPs",
     "KPI actuals",
   ],
@@ -181,7 +182,7 @@ describe("Navigation per role (F3)", () => {
       // 8 Dec 2026 (one Business Leads tab): every signed-in employee gets exactly one lead entry. Sent, Received, All,
       // reports and targets are tabs inside it; there is no separate sourcing, lead-reports or prospects menu.
       // Dec 2026: an RM (leads.work_own_leads) gets the RM Workspace instead of a separate Business leads entry.
-      expect(labels).toEqual(role === "Relationship Manager" ? items : [...items, "CFS Leads"]);
+      expect(labels).toEqual(role === "Relationship Manager" ? items : [...items, role === "Admin" ? "CFS Pipeline" : "Leads"]);
       if (HELD_WITH_EMPLOYEE.includes(role)) expect(labels).not.toContain("Schedules");
     });
   }

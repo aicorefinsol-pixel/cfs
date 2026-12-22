@@ -17,8 +17,6 @@ const BROKERAGE = makeActivity({ task_id: 5, reference: "T-000005", title: "Brok
 function serve(activities: DailyActivity[], seen: URL[] = [], total = 1, dailySeen: URL[] = [], perDay: Record<string, DailyActivity[]> = {}) {
   server.use(
     signedInAs("Employee"),
-    // the Assignee filter's options (an Admin's view loads them; the same empty page as TasksPage.test)
-    http.get("*/api/v1/employees/", () => HttpResponse.json({ count: 0, next: null, previous: null, results: [] })),
     http.get("*/api/v1/tasks/", ({ request }) => {
       const url = new URL(request.url);
       seen.push(url);

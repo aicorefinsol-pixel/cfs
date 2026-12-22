@@ -18,7 +18,7 @@ export function LeadFormDialog({ lead, onClose, onSaved }: { lead?: LeadDetail; 
   const update = useUpdateLead(lead?.id ?? 0);
   const mut = lead ? update : create;
   const [v, setV] = useState({
-    name: lead?.name ?? "", phone: lead?.phone ?? "", email: lead?.email ?? "", city: lead?.city ?? "",
+    name: lead?.name ?? "", organization_name: lead?.organization_name ?? "", phone: lead?.phone ?? "", email: lead?.email ?? "", city: lead?.city ?? "",
     product_interest: lead?.product_interest ?? "", marketing_remarks: lead?.marketing_remarks ?? "",
     source: "" as SelectableLeadSourceCode | "", source_detail: "", reason: "", override_reason: "",
   });
@@ -27,7 +27,7 @@ export function LeadFormDialog({ lead, onClose, onSaved }: { lead?: LeadDetail; 
   const canOverride = hasPerm(PERM.overrideDuplicate);
 
   const submit = () => {
-    const base = { name: v.name, phone: v.phone, email: v.email, city: v.city, product_interest: v.product_interest, marketing_remarks: v.marketing_remarks };
+    const base = { name: v.name, organization_name: v.organization_name, phone: v.phone, email: v.email, city: v.city, product_interest: v.product_interest, marketing_remarks: v.marketing_remarks };
     const override = v.override_reason.trim() ? { override_reason: v.override_reason } : {};
     if (lead) update.mutate({ ...base, ...override, version: lead.version, reason: v.reason }, { onSuccess: onSaved });
     else create.mutate({ ...base, ...override, source: v.source as SelectableLeadSourceCode, source_detail: v.source_detail }, { onSuccess: onSaved });
@@ -41,6 +41,7 @@ export function LeadFormDialog({ lead, onClose, onSaved }: { lead?: LeadDetail; 
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           {text("name", "Name", { required: true })}
+          {text("organization_name", "Organization name", { required: !lead || !!lead.organization_name })}
           {text("phone", "Phone", { required: true })}
           {text("email", "Email")}
           {text("city", "City")}

@@ -32,8 +32,8 @@ test("Admin creates an Employee who then sees limited navigation", async ({ page
   const nav = page.getByRole("navigation", { name: "Main" });
   // The Employee role's actual navigation (see src/app/navigation.ts and navigation.test.tsx):
   // an Employee can create tasks and has overdue cases of their own, plus the one lead entry every signed-in
-  // employee gets (8 Dec 2026: "CFS Leads"; only an RM gets "Leads", the RM Workspace, instead).
-  await expect(nav.getByRole("link")).toHaveText(["Home", "My profile", "Tasks", "My overdue cases", "CFS Leads"]);
+  // employee gets (19 Dec 2026: "Leads"; Admin sees "CFS Pipeline"; an RM gets the RM Workspace instead).
+  await expect(nav.getByRole("link")).toHaveText(["Home", "My profile", "Tasks", "My overdue cases", "Leads"]);
   for (const hidden of ["Users", "Audit log", "Employees", "Clients", "Departments", "Redemptions", "Portfolio updates"]) {
     await expect(nav.getByRole("link", { name: hidden, exact: true })).toHaveCount(0);
   }

@@ -8,7 +8,7 @@ from rest_framework.response import Response
 
 from apps.core.errors import FieldValidationError
 from apps.core.pagination import StandardPagination
-from apps.core.permissions import require_perm
+from apps.core.permissions import require_any_perm, require_perm
 from apps.core.serializers import ErrorSerializer
 
 from .. import perms, selectors, services
@@ -137,7 +137,9 @@ class LeadAssignView(GenericAPIView):
 
 
 class AssignableRmListView(ListAPIView):
-    permission_classes = [require_perm(perms.ASSIGN_LEAD)]
+    # Marketing assignees and Admin read-only viewers both need RM names for the list filter.
+    # This does not grant assignment: LeadAssignView remains ASSIGN_LEAD-only.
+    permission_classes = [require_any_perm(perms.ASSIGN_LEAD, perms.VIEW_ALL_LEADS)]
     serializer_class = s.AssignableRmSerializer
     pagination_class = None
 

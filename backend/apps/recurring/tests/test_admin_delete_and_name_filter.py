@@ -58,8 +58,14 @@ def test_admin_deletes_softly_and_it_leaves_the_active_list(admin_client, feed):
     assert feed.deleted_by is not None and feed.is_active is False
     active = admin_client.get(RESP, {"is_active": "true"}).json()
     assert feed.pk not in [r["id"] for r in active]
+    # Dec 2026: a deleted responsibility no longer appears in normal lists or filters ...
     still = admin_client.get(RESP, {"is_active": "false"}).json()
-    assert feed.pk in [r["id"] for r in still]  # kept, only inactive
+    assert feed.pk not in [r["id"] for r in still]
+    assert feed.pk not in [r["id"] for r in admin_client.get(RESP).json()]
+    # ... but it is kept (only hidden): an explicit opt-in and the detail request still reach it.
+    kept = admin_client.get(RESP, {"include_deleted": "true"}).json()
+    assert feed.pk in [r["id"] for r in kept]
+    assert admin_client.get(f"{RESP}{feed.pk}/").status_code == 200
     entry = AuditLog.objects.get(action="responsibility.deleted", entity_id=str(feed.pk))
     assert entry.actor_user_id is not None and entry.occurred_at is not None
 
@@ -236,3 +242,47 @@ def test_search_never_widens_department_scope(client_for, staff, many):
 def test_bad_filter_values_are_rejected(admin_client):
     assert admin_client.get(RESP, {"department": "abc"}).status_code == 400
     assert admin_client.get(RESP, {"is_active": "maybe"}).status_code == 400
+
+
+# --- Dec 2026: deleted responsibilities never appear in lists, searches or filters ---
+
+
+def test_deleted_responsibility_is_left_out_of_every_list_search_and_filter(
+    admin_client, feed, own, ops
+):
+    own(feed, ops["rahul_emp"])
+    dept = feed.department_id
+    before = {
+        "plain": {},
+        "search": {"search": "feed"},
+        "department": {"department": dept},
+        "owner": {"owner": ops["rahul_emp"].pk},
+        "combined": {"search": "feed", "department": dept, "owner": ops["rahul_emp"].pk},
+    }
+    for name, params in before.items():
+        assert feed.pk in _ids(admin_client.get(RESP, params)), name
+    assert admin_client.delete(f"{RESP}{feed.pk}/").status_code == 200
+    for name, params in before.items():
+        assert feed.pk not in _ids(admin_client.get(RESP, params)), name
+        assert feed.pk in _ids(admin_client.get(RESP, {**params, "include_deleted": "true"})), name
+    # history is preserved: the row, its owner and its audit entry all still exist
+    assert Responsibility.objects.filter(pk=feed.pk, deleted_at__isnull=False).exists()
+    assert ResponsibilityOwner.objects.filter(responsibility=feed).exists()
+
+
+def test_a_deleted_responsibility_cannot_be_assigned_again_but_can_be_restored(
+    admin_client, feed, ops
+):
+    assert admin_client.delete(f"{RESP}{feed.pk}/").status_code == 200
+    feed.refresh_from_db()
+    owners = admin_client.post(
+        f"{RESP}{feed.pk}/owners/",
+        {"employee": ops["rahul_emp"].pk, "effective_from": "2026-12-20"},
+        format="json",
+    )
+    assert owners.status_code in (400, 409, 422), owners.content  # inactive: blocked
+    restored = admin_client.patch(
+        f"{RESP}{feed.pk}/", {"version": feed.version, "is_active": True}, format="json"
+    )
+    assert restored.status_code == 200
+    assert feed.pk in _ids(admin_client.get(RESP))  # back in the normal list after the restore

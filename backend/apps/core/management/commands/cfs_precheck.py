@@ -257,6 +257,8 @@ NEW_MIGRATIONS = [
     ("insurance", "0016_seed_kpi_matrix_plan"),
     # Joins the Insurance work chain (0014-0017) and CFS ONE (0014-0016): the insurance leaf.
     ("insurance", "0018_merge_20261215_0851"),
+    # 19 Dec 2026: data-only; takes the retired "Work" insurance type out of the selectable options.
+    ("insurance", "0019_insurance_type_set_health_general_life_other"),
 ]
 ROUND_OF = {  # label printed next to each new migration
     ("incentives", "0003_freeze_values_outside_draft"): "Round 2",
@@ -354,6 +356,7 @@ ROUND_OF = {  # label printed next to each new migration
     ("insurance", "0015_term_renewal_due"): "Insurance",
     ("insurance", "0016_seed_kpi_matrix_plan"): "Insurance",
     ("insurance", "0018_merge_20261215_0851"): "Insurance",
+    ("insurance", "0019_insurance_type_set_health_general_life_other"): "Insurance types and grace",
     ("accounts", "0024_role_grant_requests"): "Insurance Manager approval",
     ("leads", "0007_internal_entry_source"): "RM Add Client",
     ("clients", "0009_client_intake"): "RM Add Client",
@@ -650,6 +653,7 @@ INS_CONVERSION = "insurance", "0014_prospect_conversion_and_renewal_date"
 INS_RENEWAL_DUE = "insurance", "0015_term_renewal_due"
 INS_KPI_PLAN = "insurance", "0016_seed_kpi_matrix_plan"
 INS_MERGE = "insurance", "0018_merge_20261215_0851"
+INS_NO_WORK = "insurance", "0019_insurance_type_set_health_general_life_other"
 INS_ROLES = "accounts", "0023_insurance_and_loan_roles"
 INS_NOTIFICATION = "notifications", "0010_insurance_renewal_kinds"
 DAILY_PROGRESS = "performance", "0019_daily_progress"
@@ -823,6 +827,7 @@ REQUIRED_MIGRATIONS = (
     RG_GRANTS,
     RG_BOSS,
     INS_MERGE,
+    INS_NO_WORK,
 )
 CHECKED_WHEN_APPLIED = (RA_OVERRIDE, RB_WORKFLOW, *REQUIRED_MIGRATIONS)
 

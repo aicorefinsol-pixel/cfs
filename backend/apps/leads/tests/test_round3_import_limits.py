@@ -14,11 +14,11 @@ from apps.leads.models import Lead
 pytestmark = pytest.mark.django_db
 PREVIEW = "/api/v1/leads/import/preview/"
 COMMIT = "/api/v1/leads/import/commit/"
-HEADER = "Name,Mobile,Source,Remarks\n"
+HEADER = "Name,Organization Name,Mobile,Source,Remarks\n"
 
 
 def _csv(rows, name="leads.csv", pad=""):
-    body = HEADER + "".join(f"Lead {n},9{n:09d},META_ADS,{pad}\n" for n in range(rows))
+    body = HEADER + "".join(f"Lead {n},Org {n},9{n:09d},META_ADS,{pad}\n" for n in range(rows))
     return SimpleUploadedFile(name, body.encode("utf-8"), content_type="text/csv")
 
 
@@ -27,9 +27,9 @@ def _xlsx(rows, name="leads.xlsx"):
 
     wb = Workbook()
     ws = wb.active
-    ws.append(["Name", "Phone", "Source"])
+    ws.append(["Name", "Phone", "Source", "Organization Name"])
     for n in range(rows):
-        ws.append([f"Lead {n}", f"9{n:09d}", "Website"])
+        ws.append([f"Lead {n}", f"9{n:09d}", "Website", f"Org {n}"])
     buf = io.BytesIO()
     wb.save(buf)
     return SimpleUploadedFile(name, buf.getvalue())

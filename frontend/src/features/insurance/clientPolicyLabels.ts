@@ -44,7 +44,8 @@ export const FREQUENCY_LABEL: Record<PremiumFrequency, string> = Object.fromEntr
 ) as Record<PremiumFrequency, string>;
 
 export const RENEWAL_BUCKETS: { value: RenewalBucket; label: string; hint: string; attention?: boolean }[] = [
-  { value: "overdue", label: "Overdue", hint: "Expired, not yet renewed or lapsed", attention: true },
+  { value: "overdue", label: "Overdue", hint: "Past the renewal date and its grace period, not yet renewed or lapsed", attention: true },
+  { value: "grace", label: "In grace period", hint: "Past the renewal date, inside the grace (Life 30 days, Health 15 days)" },
   { value: "today", label: "Due today", hint: "Expires today", attention: true },
   { value: "days_1_7", label: "1–7 days", hint: "Expires in the next week" },
   { value: "days_8_15", label: "8–15 days", hint: "Expires in 8 to 15 days" },

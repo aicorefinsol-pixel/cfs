@@ -9,7 +9,6 @@ import { useState } from "react";
 import { Link as RouterLink, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
 import { useAuth } from "../../app/AuthProvider";
-import { LEADS_LABEL_DEPARTMENTS } from "../../app/navigation";
 import { ApiErrorAlert } from "../../components/ApiErrorAlert";
 import { AdminLeadReportsPage, ContributionTab } from "./AdminLeadReportsPage";
 import { CreateLeadDialog } from "./CreateLeadDialog";
@@ -30,8 +29,8 @@ function business(r: LeadRow) {
 /** `embedded`: shown inside the RM Workspace (no page title; the sub-tab and filters live in the URL so a detail page returns to them). */
 export function BusinessLeadsPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { user } = useAuth();
-  const departmentCode = user?.department?.code?.toUpperCase();
-  const pageTitle = LEADS_LABEL_DEPARTMENTS.includes(departmentCode ?? "") || user?.insurance_access === true ? "Leads" : "CFS Leads";
+  // 19 Dec 2026: Admin accounts keep "CFS Pipeline"; employee accounts see "Leads" (label only: routes, APIs and tables are unchanged).
+  const pageTitle = user?.roles?.includes("Admin") ? "CFS Pipeline" : "Leads";
   const navigate = useNavigate();
   const location = useLocation();
   // Opened from the RM Workspace: remember the exact workspace URL (tab, sub-tab, filters) so Back restores it.
@@ -46,13 +45,16 @@ export function BusinessLeadsPage({ embedded = false }: { embedded?: boolean } =
   const [status, setStatus] = useState(params.get("status") ?? "");
   const [stage, setStage] = useState(params.get("stage") ?? "");
   const [creating, setCreating] = useState(false);
+  const [rmFilter, setRmFilter] = useState(params.get("assigned_rm") ?? "");
   const isList = tab === "sent" || tab === "received" || tab === "all";
   const query: Record<string, string> = {};
   if (product) query.product = product;
   if (status) query.status = status;
   if (stage.trim()) query.stage = stage.trim().toUpperCase();
+  if (rmFilter) query.assigned_rm = rmFilter;
+  const rmChoices = useQuery({ queryKey: ["leadhub", "rm-options"], queryFn: leadHubApi.rmOptions, staleTime: 60_000, enabled: isList });
   const q = useQuery({
-    queryKey: ["leadhub", "list", tab, product, status, stage], queryFn: () => leadHubApi.list(tab as LeadView, query),
+    queryKey: ["leadhub", "list", tab, product, status, stage, rmFilter], queryFn: () => leadHubApi.list(tab as LeadView, query),
     refetchInterval: 60000, enabled: isList,
   });
   return (
@@ -68,7 +70,7 @@ export function BusinessLeadsPage({ embedded = false }: { embedded?: boolean } =
       <Tabs value={tab} onChange={(_, v: Tab) => { setTab(v); keep("view", v); }} aria-label={`${pageTitle} views`} variant="scrollable">
         <Tab value="sent" label="Sent by me" />
         <Tab value="received" label="Received" />
-        {isAdmin && <Tab value="all" label="All leads" />}
+        {isAdmin && <Tab value="all" label="All pipeline" />}
         <Tab value="contribution" label="My business contribution" />
         {canReports && <Tab value="reports" label="Reports and targets" />}
       </Tabs>
@@ -84,6 +86,10 @@ export function BusinessLeadsPage({ embedded = false }: { embedded?: boolean } =
               {STATUSES.map((s) => <MenuItem key={s} value={s}>{s.replace("_", " ")}</MenuItem>)}
             </TextField>
             <TextField size="small" label="Stage code" value={stage} sx={{ minWidth: 170 }} onChange={(e) => { setStage(e.target.value); keep("stage", e.target.value.trim()); }} />
+            <TextField select size="small" label="Relationship Manager" value={rmFilter} sx={{ minWidth: 200 }} onChange={(e) => { setRmFilter(e.target.value); keep("assigned_rm", e.target.value); }}>
+              <MenuItem value="">All RMs</MenuItem>
+              {(rmChoices.data ?? []).map((r) => <MenuItem key={r.id} value={String(r.id)}>{r.full_name}</MenuItem>)}
+            </TextField>
           </Stack>
           <ApiErrorAlert error={q.error} />
           <Paper sx={{ overflowX: "auto" }}>
@@ -106,7 +112,7 @@ export function BusinessLeadsPage({ embedded = false }: { embedded?: boolean } =
                     <TableCell><Button size="small" component={RouterLink} to={`/business-leads/${r.id}`} state={openState}>Open</Button></TableCell>
                   </TableRow>
                 ))}
-                {q.data && q.data.results.length === 0 && <TableRow><TableCell colSpan={9}>No leads in this view.</TableCell></TableRow>}
+                {q.data && q.data.results.length === 0 && <TableRow><TableCell colSpan={9}>No {pageTitle} entries in this view.</TableCell></TableRow>}
               </TableBody>
             </Table>
           </Paper>

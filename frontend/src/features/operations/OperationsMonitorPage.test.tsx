@@ -81,7 +81,7 @@ function teamHandlers(seen: URL[]) {
   ];
 }
 
-describe("Operations monitor (Operations Manager: own department)", () => {
+describe("CFS Monitor (Operations Manager: own department)", () => {
   it("uses the team endpoints, shows the department and offers no department filter", async () => {
     const seen: URL[] = [];
     server.use(...teamHandlers(seen));
@@ -113,7 +113,7 @@ describe("Operations monitor (Operations Manager: own department)", () => {
   });
 });
 
-describe("Operations monitor (Admin = Boss)", () => {
+describe("CFS Monitor (Admin = Boss)", () => {
   it("shows daily activities and assigned tasks separately per employee, with date and detail", async () => {
     const seen: URL[] = [];
     server.use(...monitoringHandlers(seen));

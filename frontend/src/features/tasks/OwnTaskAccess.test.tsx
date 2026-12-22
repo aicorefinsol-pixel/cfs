@@ -42,8 +42,8 @@ describe.each(Object.keys(ROLE_ITEM) as RoleName[])("%s without the Employee rol
     renderApp("/");
     const nav = await screen.findByRole("navigation", { name: "Main" });
     const labels = within(nav).getAllByRole("link").map((link) => link.textContent);
-    expect(labels).toEqual(["Home", "My profile", "Tasks", "My overdue cases", "Responsibilities", ROLE_ITEM[role], ...EXTRA_18_OCT[role], ...(role === "Relationship Manager" ? [] : ["CFS Leads"])]);
-    for (const absent of ["Operations monitor", "Command center", "Schedules", "Overdue review queue", "Employees"]) {
+    expect(labels).toEqual(["Home", "My profile", "Tasks", "My overdue cases", "Responsibilities", ROLE_ITEM[role], ...EXTRA_18_OCT[role], ...(role === "Relationship Manager" ? [] : ["Leads"])]);
+    for (const absent of ["CFS Monitor", "Command center", "Schedules", "Overdue review queue", "Employees"]) {
       expect(labels).not.toContain(absent);
     }
   });

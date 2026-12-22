@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ClientDetail, PortfolioReviewDetail, PortfolioRow, ReviewCapabilities } from "../../api/types";
 import { clientHistoryHandlers } from "../../test/clientContext";
 import { server, signedInAs } from "../../test/server";
+import { interceptMultipart, readFileText } from "../../test/multipartFetch";
 import { renderApp } from "../../test/utils";
 
 const NONE: ReviewCapabilities = { can_edit_draft: false, can_submit: false, can_revise: false, can_recommend: false, can_return: false, can_final_decide: false, can_accept: false };
@@ -28,7 +29,7 @@ const review = (over: Partial<PortfolioReviewDetail> = {}): PortfolioReviewDetai
   decided_at: null, decision_remarks: "", version: 2, snapshot: [], can_decide: false, revisions_count: 1, proposer_name: "Ravi RM",
   capabilities: NONE, official: OFFICIAL, portfolio_version: 7, stale: false,
   revisions: [{ id: 21, number: 1, status: "SUBMITTED", notes: "", confirms_no_change: false, base_portfolio_version: 7, created_by: "Ravi RM",
-    created_at: "2026-10-30T09:00:00Z", submitted_by: "Ravi RM", submitted_at: "2026-10-30T10:00:00Z", version: 3, lines: [LINE] }],
+    created_at: "2026-10-30T09:00:00Z", submitted_by: "Ravi RM", submitted_at: "2026-10-30T10:00:00Z", version: 3, lines: [LINE], summary: null }], // `summary` present (null until submitted) = the Summary workflow payload
   decisions: [], ...over,
 });
 
@@ -39,7 +40,8 @@ function serve(body: PortfolioReviewDetail) {
     ...clientHistoryHandlers(), // Phase 4: the history context reads four more scoped lists
     http.get("*/api/v1/crm/flows/", () => HttpResponse.json({ code: "permission_denied", message: "No.", fields: {} }, { status: 403 })), // Phase 3 Client Context panel
     http.all("*/api/v1/clients/reviews/9/*", async ({ request }) => {
-      writes.push({ path: new URL(request.url).pathname, method: request.method, body: await request.json() });
+      const isForm = (request.headers.get("content-type") ?? "").includes("multipart");
+      writes.push({ path: new URL(request.url).pathname, method: request.method, body: isForm ? Object.fromEntries((await request.formData()).entries()) : await request.json() });
       return HttpResponse.json({ ...body, version: body.version + 1 });
     }),
   );
@@ -47,29 +49,45 @@ function serve(body: PortfolioReviewDetail) {
 }
 
 describe("Portfolio review workflow screens", () => {
-  it("lets the proposer draft per-metric changes with reasons and submit after a confirmation", async () => {
+  afterEach(() => vi.restoreAllMocks());
+  it("lets the proposer submit Date - As of, Reason and an Attachment, with no official values to pick or enter", async () => {
     server.use(signedInAs("Relationship Manager"));
     const draft = review({ status: "DRAFT", submitted_at: null, version: 1, capabilities: { ...NONE, can_edit_draft: true, can_submit: true },
       revisions: [{ ...review().revisions[0], status: "DRAFT", submitted_by: "", submitted_at: null, base_portfolio_version: null, version: 4, lines: [] }] });
     const writes = serve(draft);
+    // the real multipart request: the FormData the page hands to fetch for this one endpoint (see multipartFetch.ts)
+    const forms: FormData[] = [];
+    interceptMultipart("/api/v1/clients/reviews/9/submit-summary/", (form) => {
+      forms.push(form);
+      writes.push({ path: "/api/v1/clients/reviews/9/submit-summary/", method: "POST", body: Object.fromEntries(form.entries()) });
+      return HttpResponse.json({ ...draft, version: draft.version + 1 });
+    });
     renderApp("/clients/reviews/9");
-    const aum = await screen.findByRole("group", { name: "Proposal for AUM" });
-    expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
-    await userEvent.click(within(aum).getByRole("checkbox"));
-    await userEvent.clear(within(aum).getByLabelText(/Amount/));
-    await userEvent.type(within(aum).getByLabelText(/Amount/), "2500");
-    const submit = screen.getByRole("button", { name: "Submit to the Admin…" });
-    expect(submit).toBeDisabled(); // a changed value needs its reason
-    await userEvent.type(within(aum).getByLabelText(/Reason for AUM/), "Statement received");
-    await userEvent.click(submit);
+    expect(await screen.findByLabelText(/Date – As of/)).toBeInTheDocument();
+    // no official-value displays or value-selection rows (19 Dec 2026)
+    expect(screen.queryByRole("group", { name: /Proposal for/ })).toBeNull();
+    expect(screen.queryByText(/official now/i)).toBeNull();
+    expect(screen.queryByText(/^AUM$/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Submit to the Admin…" }));
+    expect(await screen.findByText("Give the reason.")).toBeInTheDocument(); // reason and attachment are mandatory
+    expect(screen.getByText("Attach the supporting document.")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Submit this proposal?" })).toBeNull();
+    await userEvent.type(screen.getByLabelText(/^Reason/), "Statement received");
+    await userEvent.upload(screen.getByLabelText("Attachment"), new File(["x"], "cas.pdf", { type: "application/pdf" }));
+    await userEvent.click(screen.getByRole("button", { name: "Submit to the Admin…" }));
     const dialog = within(await screen.findByRole("dialog", { name: "Submit this proposal?" }));
-    expect(dialog.getByRole("table", { name: "Changes to submit" })).toHaveTextContent("₹2,500");
+    expect(dialog.getByText(/Statement received/)).toBeInTheDocument();
     await userEvent.click(dialog.getByRole("button", { name: "Submit" }));
-    await waitFor(() => expect(writes.map((w) => [w.method, w.path])).toEqual([
-      ["PUT", "/api/v1/clients/reviews/9/draft/"], ["POST", "/api/v1/clients/reviews/9/submit/"]]));
-    const saved = writes[0].body as { version: number; lines: { metric: string; amount: string; reason: string }[] };
-    expect(saved.version).toBe(4);
-    expect(saved.lines).toEqual([expect.objectContaining({ metric: "AUM", amount: "2500", reason: "Statement received" })]);
+    await waitFor(() => expect(writes.map((w) => [w.method, w.path])).toEqual([["POST", "/api/v1/clients/reviews/9/submit-summary/"]]));
+    expect(forms).toHaveLength(1);
+    const sent = forms[0];
+    expect(sent.get("version")).toBe("1");
+    expect(sent.get("as_of_date")).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(sent.get("reason")).toBe("Statement received");
+    expect(sent.get("nothing_changes")).toBe("false");
+    const attachment = sent.get("attachment") as File;
+    expect(attachment.name).toBe("cas.pdf"); // the actual chosen file, not a placeholder
+    expect(await readFileText(attachment)).toBe("x");
   });
 
   it("shows only Accept and Return for changes on a submitted proposal, with a mandatory reason", async () => {
@@ -102,11 +120,32 @@ describe("Portfolio review workflow screens", () => {
     await userEvent.type(dialog.getByLabelText(/Reason for returning/), "Amount differs from the CAS");
     expect(go).toBeDisabled(); // a reason alone is not enough
     expect(dialog.queryByLabelText(/What should be corrected/)).toBeNull();
-    await userEvent.type(dialog.getByLabelText(/Suggested correction for AUM/), "Should be 2,450");
+    await userEvent.type(dialog.getByLabelText(/Suggested correction for Lumpsum/), "Should be 2,450");
     expect(go).toBeEnabled();
     await userEvent.click(go);
     await waitFor(() => expect(writes[0]).toEqual({ method: "POST", path: "/api/v1/clients/reviews/9/return/", body: {
       version: 2, reason: "Amount differs from the CAS", field_comments: { AUM: "Should be 2,450" } } }));
+  });
+
+  it("a submitted summary shows date, reason and attachment; the Admin returns it with only a reason", async () => {
+    server.use(signedInAs("Admin"));
+    const base = review();
+    const summarised = review({ capabilities: { ...NONE, can_accept: true, can_return: true, can_final_decide: true },
+      revisions: [{ ...base.revisions[0], lines: [], summary: { id: 4, as_of_date: "2026-12-18", reason: "New SIP started", nothing_changes: false,
+        attachment_name: "mandate.pdf", ops_task_id: null, ops_task_note: "", created_at: "2026-12-18T10:00:00Z" } }] });
+    const writes = serve(summarised);
+    renderApp("/clients/reviews/9");
+    expect(await screen.findByText(/As of 2026-12-18/)).toBeInTheDocument();
+    expect(screen.getAllByText(/New SIP started/).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: "mandate.pdf" })[0]).toHaveAttribute("href", "/api/v1/clients/reviews/9/summaries/4/attachment/");
+    await userEvent.click(screen.getByRole("button", { name: "Return for changes" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    const go = dialog.getByRole("button", { name: "Return for changes" });
+    expect(go).toBeDisabled();
+    await userEvent.type(dialog.getByLabelText(/Reason for returning/), "Attach the signed mandate");
+    expect(go).toBeEnabled(); // no per-metric suggestion is needed for a summary
+    await userEvent.click(go);
+    await waitFor(() => expect(writes[0]).toMatchObject({ method: "POST", path: "/api/v1/clients/reviews/9/return/" }));
   });
 
   it("disables Accept while the proposal is stale and never offers Reject", async () => {
@@ -277,24 +316,14 @@ describe("IST business-date defaults on the review screens", () => {
     await userEvent.click(await screen.findByRole("tab", { name: "Portfolio & reviews" }));
     await userEvent.click(await screen.findByRole("button", { name: "Start a review / propose changes" }));
     await waitFor(() => expect(created).toEqual([{ review_date: "2026-11-12", notes: "" }]));
-    expect(await screen.findByRole("group", { name: "Proposal for AUM" })).toBeInTheDocument(); // opened the new review
+    expect(await screen.findByLabelText(/Date – As of/)).toBeInTheDocument(); // opened the new review
   });
 
-  it.each(CASES)("dates a newly proposed value as of 12 Nov 2026, %s", async (_, now) => {
+  it.each(CASES)("defaults Date - As of to 12 Nov 2026, %s", async (_, now) => {
     AT(now);
     server.use(signedInAs("Relationship Manager"));
-    const writes = serve(DRAFT());
+    serve(DRAFT());
     renderApp("/clients/reviews/9");
-    const aum = await screen.findByRole("group", { name: "Proposal for AUM" });
-    await userEvent.click(within(aum).getByRole("checkbox"));
-    expect(within(aum).getByLabelText("As of")).toHaveValue("2026-11-12");
-    await userEvent.clear(within(aum).getByLabelText(/Amount/));
-    await userEvent.type(within(aum).getByLabelText(/Amount/), "2500");
-    await userEvent.type(within(aum).getByLabelText(/Reason for AUM/), "Statement received");
-    await userEvent.click(screen.getByRole("button", { name: "Submit to the Admin…" }));
-    await userEvent.click(within(await screen.findByRole("dialog", { name: "Submit this proposal?" })).getByRole("button", { name: "Submit" }));
-    await waitFor(() => expect(writes.length).toBeGreaterThan(0));
-    const saved = writes[0].body as { lines: { metric: string; as_of_date: string }[] };
-    expect(saved.lines).toEqual([expect.objectContaining({ metric: "AUM", as_of_date: "2026-11-12" })]);
+    expect(await screen.findByLabelText(/Date – As of/)).toHaveValue("2026-11-12");
   });
 });

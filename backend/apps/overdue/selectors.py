@@ -31,7 +31,7 @@ def visible_cases(user):
         "submitted_by",
         "reviewed_by",
         "clock",
-    )
+    ).prefetch_related("events__actor")
     if confidentiality.is_restricted_viewer(user):  # the report and exports read through here
         qs = qs.exclude(task_id__in=confidentiality.internal_task_ids())
     if user.has_perm(perms.VIEW_ALL_CASES):
@@ -52,7 +52,9 @@ def in_review_scope(user, case: OverdueCase) -> bool:
 
 
 def can_submit(user, case: OverdueCase) -> bool:
-    return case.status == OverdueStatus.OPEN and is_own(user, case)
+    # Dec 2026: also the answer to a "clarification required" decision
+    waiting = case.status in (OverdueStatus.OPEN, OverdueStatus.CLARIFICATION_REQUIRED)
+    return waiting and is_own(user, case)
 
 
 def can_review(user, case: OverdueCase) -> bool:

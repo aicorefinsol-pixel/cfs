@@ -2,7 +2,7 @@ from rest_framework import serializers
 
 from apps.clients.restricted_text import HidesTypedText, is_setup_text
 
-from ..models import OverdueCause
+from ..models import OverdueCause, OverdueReviewEvent, ReviewDecision
 from ..reports import overdue_minutes
 from ..selectors import can_review, can_submit
 
@@ -22,6 +22,21 @@ class OverdueDepartmentRefSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     code = serializers.CharField()
     name = serializers.CharField()
+
+
+class OverdueReviewEventSerializer(HidesTypedText, serializers.ModelSerializer):
+    """One row of the case history. The text is the employee's explanation or the reviewer's remark,
+    so
+    it is hidden from viewers who may not read typed text, like the case's own text fields."""
+
+    actor = OverdueUserRefSerializer()
+
+    class Meta:
+        model = OverdueReviewEvent
+        fields = ["id", "kind", "actor", "category", "text", "case_version", "created_at"]
+        read_only_fields = fields
+
+    typed_text_fields = ("text",)
 
 
 class OverdueCaseSerializer(HidesTypedText, serializers.Serializer):
@@ -58,11 +73,13 @@ class OverdueCaseSerializer(HidesTypedText, serializers.Serializer):
     # reviewer authoritative cause
     cause = serializers.CharField()
     review_remark = serializers.CharField()
+    review_decision = serializers.CharField()
     reviewed_at = serializers.DateTimeField(allow_null=True)
     reviewed_by = OverdueUserRefSerializer(allow_null=True)
     version = serializers.IntegerField()
     can_submit = serializers.SerializerMethodField()
     can_review = serializers.SerializerMethodField()
+    history = OverdueReviewEventSerializer(source="events", many=True, read_only=True)
 
     def get_overdue_minutes(self, case) -> int:
         return overdue_minutes(case)
@@ -96,3 +113,13 @@ class ReviewSerializer(serializers.Serializer):
     version = serializers.IntegerField(min_value=1)
     cause = serializers.ChoiceField(choices=OverdueCause.choices)
     remark = serializers.CharField(max_length=4000)
+
+
+class DecisionSerializer(serializers.Serializer):
+    """Accept, reject or ask for clarification. The remark is required for the last two; a cause is
+    required to reject and optional to accept (the employee's reason is recorded when omitted)."""
+
+    version = serializers.IntegerField(min_value=1)
+    decision = serializers.ChoiceField(choices=ReviewDecision.choices)
+    remark = serializers.CharField(max_length=4000, required=False, allow_blank=True, default="")
+    cause = serializers.ChoiceField(choices=OverdueCause.choices, required=False, allow_blank=True)

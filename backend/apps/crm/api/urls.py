@@ -55,6 +55,25 @@ urlpatterns = [
     ),
     path("crm/pipeline/<int:pk>/call/", pv.CallView.as_view(), name="crm-pipeline-call"),
     path(
+        "crm/pipeline/<int:pk>/scoring/",
+        pv.PipelineScoringView.as_view(),
+        name="crm-pipeline-scoring",
+    ),
+    # 19 Dec 2026: Meeting Follow-up (book, held, did not happen -> reschedule).
+    path(
+        "crm/pipeline/<int:pk>/meetings/", pv.MeetingBookView.as_view(), name="crm-pipeline-meeting"
+    ),
+    path(
+        "crm/pipeline/<int:pk>/meetings/<int:appointment_id>/held/",
+        pv.MeetingHeldView.as_view(),
+        name="crm-pipeline-meeting-held",
+    ),
+    path(
+        "crm/pipeline/<int:pk>/meetings/<int:appointment_id>/not-held/",
+        pv.MeetingNotHeldView.as_view(),
+        name="crm-pipeline-meeting-not-held",
+    ),
+    path(
         "crm/pipeline/proposals/<int:pk>/response/",
         pv.ProposalResponseView.as_view(),
         name="crm-pipeline-response",
@@ -99,6 +118,26 @@ urlpatterns = [
         "crm/iap-schedule/<int:pk>/file/",
         sv.IapScheduleFileView.as_view(),
         name="crm-iap-schedule-file",
+    ),
+    path(
+        "crm/iap-schedule/<int:pk>/handover/",
+        sv.IapHandoverSubmitView.as_view(),
+        name="crm-iap-handover-submit",
+    ),
+    path(
+        "crm/iap-handovers/<int:pk>/file/",
+        sv.IapHandoverFileView.as_view(),
+        name="crm-iap-handover-file",
+    ),
+    path(
+        "crm/iap-tasks/<int:task_id>/handover/",
+        sv.IapTaskHandoverView.as_view(),
+        name="crm-iap-task-handover",
+    ),
+    path(
+        "crm/iap-tasks/<int:task_id>/attendance-sheet/",
+        sv.IapTaskAttendanceSheetView.as_view(),
+        name="crm-iap-task-sheet",
     ),
     path(
         "crm/iap-schedule/<int:pk>/link/",

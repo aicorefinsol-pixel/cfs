@@ -56,9 +56,7 @@ def make_department_admins():
     from apps.accounts.tests.factories import UserFactory
     from apps.org.tests.factories import EmployeeFactory
 
-    password = os.environ.get("E2E_PASSWORD")
-    if not password:
-        raise RuntimeError("Set E2E_PASSWORD before running the E2E seed script.")
+    password = os.environ.get("E2E_PASSWORD", "Ledger-E2E-Redemption-2026")
     for email, (full_name, code) in DEPARTMENT_ADMINS.items():
         if User.objects.filter(email=email).exists():
             continue

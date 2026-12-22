@@ -3,16 +3,20 @@ and change is limited to the signed-in RM's own bookings (another RM's booking a
 
 from datetime import date
 
+from django.http import FileResponse
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
 from rest_framework.generics import GenericAPIView
+from rest_framework.parsers import FormParser, MultiPartParser
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from apps.core.errors import FieldValidationError
 from apps.core.permissions import require_perm
 from apps.core.serializers import ErrorSerializer
 
-from .. import perms, schedule
+from .. import iap_handover, perms, schedule
 from ..models import IapScheduledSession, RmAppointment
 from . import schedule_serializers as s
 
@@ -218,3 +222,102 @@ class IapScheduleLinkView(GenericAPIView):
             session_id=data.validated_data["session"],
         )
         return Response(s.IapScheduledSessionSerializer(scheduled).data)
+
+
+class IapHandoverSubmitView(GenericAPIView):
+    """Attach the attendance sheet of the session that was held and hand it over to Digital
+    Marketing; the session is filed and its R12 result recorded."""
+
+    permission_classes = [RMS]
+    serializer_class = s.IapHandoverInputSerializer
+    parser_classes = [MultiPartParser, FormParser]
+
+    @extend_schema(
+        tags=[TAG],
+        request={"multipart/form-data": s.IapHandoverInputSerializer},
+        responses={200: s.IapScheduledSessionSerializer, **_ERR},
+    )
+    def post(self, request, pk):
+        data = self.get_serializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        values = data.validated_data
+        iap_handover.submit_handover(
+            actor=request.user,
+            scheduled_id=pk,
+            version=values["version"],
+            held_on=values["held_on"],
+            attendee_count=values["attendee_count"],
+            upload=values["file"],
+            notes=values.get("notes", ""),
+            confirm_distinct=values.get("confirm_distinct", False),
+        )
+        scheduled = schedule.own_scheduled_iap(request.user, pk)
+        return Response(s.IapScheduledSessionSerializer(scheduled).data)
+
+
+class IapHandoverFileView(APIView):
+    """Private download of the attendance sheet: the RM who submitted it, Digital Marketing (once
+    handed over) and Admin/Boss."""
+
+    permission_classes = [IsAuthenticated]  # the row-level rule is can_download (404 otherwise)
+
+    @extend_schema(tags=[TAG], responses={200: bytes, 404: ErrorSerializer})
+    def get(self, request, pk):
+        from ..models import IapHandover
+        from ..services import CrmNotFound
+
+        row = (
+            IapHandover.objects.select_related("scheduled_session__engagement__rm")
+            .filter(pk=pk)
+            .first()
+        )
+        if row is None or not iap_handover.can_download(request.user, row):
+            raise CrmNotFound()
+        iap_handover.record_download(request.user, row)
+        return FileResponse(row.file.open("rb"), as_attachment=True, filename=row.original_filename)
+
+
+class IapTaskHandoverView(APIView):
+    """The handover behind a pamphlet task, found from the TASK (the DM never needs a handover
+    id): who submitted, when, the attendee count and R12 result, plus the secure download link."""
+
+    permission_classes = [
+        IsAuthenticated
+    ]  # the row-level rule is handover_for_task (404 otherwise)
+
+    @extend_schema(tags=[TAG], responses={200: dict, 404: ErrorSerializer})
+    def get(self, request, task_id):
+        from ..services import CrmNotFound
+
+        row = iap_handover.handover_for_task(request.user, task_id)
+        if row is None:
+            raise CrmNotFound()
+        session = row.session
+        return Response(
+            {
+                "company": row.scheduled_session.engagement.company,
+                "rm_name": row.scheduled_session.engagement.rm.full_name,
+                "held_on": session.held_on,
+                "attendee_count": session.attendee_count,
+                "submitted_at": row.submitted_at,
+                "original_filename": row.original_filename,
+                "size_bytes": row.size_bytes,
+                "download_url": f"/api/v1/crm/iap-tasks/{task_id}/attendance-sheet/",
+            }
+        )
+
+
+class IapTaskAttendanceSheetView(APIView):
+    """Private download of the attendance sheet through the pamphlet task."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(tags=[TAG], responses={200: bytes, 404: ErrorSerializer})
+    def get(self, request, task_id):
+        from ..services import CrmNotFound
+
+        row = iap_handover.handover_for_task(request.user, task_id)
+        if row is None:
+            raise CrmNotFound()
+        iap_handover.record_download(request.user, row, via_task=task_id)
+        return FileResponse(row.file.open("rb"), as_attachment=True, filename=row.original_filename)

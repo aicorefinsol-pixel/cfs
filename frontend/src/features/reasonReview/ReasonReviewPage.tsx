@@ -7,11 +7,13 @@ import { useState } from "react";
 
 import { ApiErrorAlert } from "../../components/ApiErrorAlert";
 import { fmtDuration } from "../hrHiring/SlaChip";
-import { reviewApi, SOURCES, STATUSES, type ReviewRow } from "./api";
+import { useAuth } from "../../app/AuthProvider";
+import { reviewApi, SOURCES, sourceLabel, STATUSES, type ReviewRow } from "./api";
 
 const when = (v: string | null) => (v ? new Date(v).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) : "—");
 
 function CaseDialog({ row, canReview, onClose }: { row: ReviewRow; canReview: boolean; onClose: () => void }) {
+  const isAdmin = !!useAuth().user?.roles?.includes("Admin");
   const qc = useQueryClient();
   const detail = useQuery({ queryKey: ["reason-case", row.ref], queryFn: () => reviewApi.get(row.ref) });
   const [comment, setComment] = useState("");
@@ -23,7 +25,7 @@ function CaseDialog({ row, canReview, onClose }: { row: ReviewRow; canReview: bo
   const open = d.review_status === "PENDING_REVIEW" && !!d.reason;
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="md" aria-label="Overdue reason case">
-      <DialogTitle>{SOURCES[d.source]} · {d.related}</DialogTitle>
+      <DialogTitle>{sourceLabel(d.source, isAdmin)} · {d.related}</DialogTitle>
       <DialogContent>
         <Stack spacing={1.5} sx={{ mt: 1 }}>
           <ApiErrorAlert error={detail.error ?? act.error} />
@@ -52,6 +54,7 @@ function CaseDialog({ row, canReview, onClose }: { row: ReviewRow; canReview: bo
 /** Admin SLA Reason Review Center: CFS, Insurance and Loan leads and HR Hiring in one queue. Admin reviews; the Boss
  * reads; HR sees only their own. The server decides all of it (read_only / can_review come from the API). */
 export function ReasonReviewPage() {
+  const isAdmin = !!useAuth().user?.roles?.includes("Admin");
   const [source, setSource] = useState("");
   const [status, setStatus] = useState("");
   const [page, setPage] = useState(1);
@@ -68,7 +71,7 @@ export function ReasonReviewPage() {
       <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
         <TextField select size="small" label="Source" value={source} onChange={(e) => { setSource(e.target.value); setPage(1); }} sx={{ minWidth: 180 }}>
           <MenuItem value="">All sources</MenuItem>
-          {Object.entries(SOURCES).map(([k, v]) => <MenuItem key={k} value={k}>{v}</MenuItem>)}
+          {Object.keys(SOURCES).map((k) => <MenuItem key={k} value={k}>{sourceLabel(k, isAdmin)}</MenuItem>)}
         </TextField>
         <TextField select size="small" label="Review status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} sx={{ minWidth: 200 }}>
           <MenuItem value="">All statuses</MenuItem>
@@ -90,7 +93,7 @@ export function ReasonReviewPage() {
             <TableBody>
               {q.data.results.map((r) => (
                 <TableRow key={r.ref} hover>
-                  <TableCell>{SOURCES[r.source]}</TableCell>
+                  <TableCell>{sourceLabel(r.source, isAdmin)}</TableCell>
                   <TableCell>{r.employee?.name ?? "—"}<br /><small>{r.employee?.department}</small></TableCell>
                   <TableCell>{r.related}</TableCell><TableCell>{r.stage_label}</TableCell><TableCell>{when(r.original_due_at)}</TableCell>
                   <TableCell>{r.overdue_seconds == null ? "—" : fmtDuration(r.overdue_seconds)}</TableCell>

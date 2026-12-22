@@ -10,8 +10,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
 import { ApiError } from "../../api/apiClient";
-import { responsibilitiesApi } from "../../api/endpoints";
-import type { KpiCfgComponent, KpiCfgLine } from "../../api/types";
+import { departmentsApi, responsibilitiesApi } from "../../api/endpoints";
+import type { KpiCfgComponent, KpiCfgLine, KpiCfgPlanContext } from "../../api/types";
 import { cfgApi, cfgErrors, changed, useCfgMutation, useMetricCatalogue, useScoringRules } from "./api";
 import { MANUAL_MATCHES, MEASURED_SOURCES, METRIC_UNIT_LABEL, SOURCE_TYPES, TASK_SCOPES, VERIFICATION_POLICIES } from "./labels";
 
@@ -20,12 +20,19 @@ const METRIC = "METRIC";
 const MANUAL_ACTUAL = "MANUAL_ACTUAL";
 
 export function ComponentDialog({
-  open, line, component, onClose,
-}: { open: boolean; line: KpiCfgLine | null; component: KpiCfgComponent | "new" | null; onClose: () => void }) {
+  open, line, component, planContext, onClose,
+}: {
+  open: boolean; line: KpiCfgLine | null; component: KpiCfgComponent | "new" | null;
+  /** Who the plan is for (departments, roles, employees); narrows the Responsibility list. */
+  planContext?: KpiCfgPlanContext; onClose: () => void;
+}) {
   const existing = component && component !== "new" ? component : null;
-  const { data: responsibilities = [] } = useQuery({
-    queryKey: ["responsibilities"], queryFn: () => responsibilitiesApi.list(), enabled: open,
-  });
+  // Dec 2026: the Responsibility list is narrowed to the plan's own department (and, when one employee
+  // is configured, that employee's responsibilities). When the plan does not name exactly one department
+  // the person chooses a department (and may narrow by owner); the whole company list is never shown.
+  const contextDepartments = planContext?.departments ?? [];
+  const [department, setDepartment] = useState("");
+  const [owner, setOwner] = useState("");
   const [source, setSource] = useState("RESPONSIBILITY_TASKS");
   const [responsibility, setResponsibility] = useState("");
   const [label, setLabel] = useState("");
@@ -44,6 +51,23 @@ export function ComponentDialog({
   const measured = MEASURED_SOURCES.includes(source);
   const noTasks = manual || measured;  // no responsibility, scope, matching or verification
   const { data: rules = [] } = useScoringRules(open && measured);
+  const picking = open && !noTasks;
+  const { data: allDepartments = [] } = useQuery({
+    queryKey: ["departments"], queryFn: () => departmentsApi.list(), enabled: picking && contextDepartments.length === 0,
+  });
+  const departmentOptions = contextDepartments.length > 0 ? contextDepartments : allDepartments;
+  // Active, not-deleted responsibilities of the chosen department (the server leaves deleted ones out).
+  const { data: ofDepartment = [] } = useQuery({
+    queryKey: ["responsibilities", "kra-component", department], enabled: picking && !!department,
+    queryFn: () => responsibilitiesApi.list({ department, is_active: true }),
+  });
+  const { data: ofOwner } = useQuery({
+    queryKey: ["responsibilities", "kra-component", department, "owner", owner], enabled: picking && !!department && !!owner,
+    queryFn: () => responsibilitiesApi.list({ department, is_active: true, owner }),
+  });
+  const owners = new Map<number, string>();
+  for (const r of ofDepartment) if (r.current_owner) owners.set(r.current_owner.employee.id, r.current_owner.employee.full_name);
+  const responsibilities = owner ? (ofOwner ?? []) : ofDepartment;
   const chosenMetric = catalogue.find((m) => m.code === metricCode);
   const unknownMetric = metric && !!metricCode && !catalogueLoading && !chosenMetric;
   const knownSource = SOURCE_TYPES.some(([value]) => value === source);
@@ -92,13 +116,17 @@ export function ComponentDialog({
     setTarget(existing?.target_value ?? "");
     setDirection(existing?.direction ?? "");
     setRule(existing?.scoring_rule ? String(existing.scoring_rule.id) : "");
+    setDepartment(contextDepartments.length === 1 ? String(contextDepartments[0].id) : "");
+    setOwner(planContext?.employees.length === 1 ? String(planContext.employees[0].id) : "");
     save.reset();
   }, [open, existing?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const errors = cfgErrors(save.error);
   const missing = (metric ? !metricCode || unknownMetric
     : manual || source === MANUAL_ACTUAL ? !label.trim() : !responsibility)
     || !knownSource || (!!existing && Object.keys(body).length === 0);
-  const active = responsibilities.filter((r) => r.is_active || String(r.id) === responsibility);
+  const active = responsibilities.filter((r) => r.is_active && !r.deleted_at);
+  // The component's own saved responsibility always stays selectable, whatever the filters say.
+  const keep = existing?.responsibility && !active.some((r) => r.id === existing.responsibility?.id) ? existing.responsibility : null;
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm" aria-labelledby="component-title">
       <DialogTitle id="component-title">{existing ? "Edit component" : `Add component to ${line?.name ?? ""}`}</DialogTitle>
@@ -149,8 +177,23 @@ export function ComponentDialog({
                 : metric ? "Defaults to the metric's name." : "Shown instead of the responsibility's name.")} />
           {!noTasks && knownSource && (
             <>
+              <TextField size="small" select label="Department" value={department}
+                onChange={(e) => { setDepartment(String(e.target.value)); setOwner(""); }}
+                helperText={contextDepartments.length === 1 ? "This plan belongs to one department." : "Choose the department whose responsibilities to list."}>
+                {departmentOptions.map((d) => <MenuItem key={d.id} value={String(d.id)}>{d.name}</MenuItem>)}
+              </TextField>
+              <TextField size="small" select label="Owner" value={owner} disabled={!department}
+                onChange={(e) => setOwner(String(e.target.value))} helperText="Optional: only the responsibilities this person owns.">
+                <MenuItem value="">All owners</MenuItem>
+                {[...owners].map(([id, name]) => <MenuItem key={id} value={String(id)}>{name}</MenuItem>)}
+                {owner && !owners.has(Number(owner)) && (
+                  <MenuItem value={owner}>{planContext?.employees.find((e) => String(e.id) === owner)?.full_name ?? `Employee ${owner}`}</MenuItem>
+                )}
+              </TextField>
               <TextField size="small" select label="Responsibility" value={responsibility}
-                onChange={(e) => setResponsibility(String(e.target.value))} error={!!errors.responsibility} helperText={errors.responsibility}>
+                onChange={(e) => setResponsibility(String(e.target.value))} error={!!errors.responsibility}
+                helperText={errors.responsibility ?? (department ? undefined : "Choose a department first.")}>
+                {keep && <MenuItem key={keep.id} value={String(keep.id)}>{keep.name}</MenuItem>}
                 {active.map((r) => <MenuItem key={r.id} value={String(r.id)}>{r.name} ({r.department.code})</MenuItem>)}
               </TextField>
               <TextField size="small" select label="Task scope" value={scope} onChange={(e) => setScope(String(e.target.value))}

@@ -425,6 +425,10 @@ def schedule_iap(
         actor=actor,
         new={"scheduled": scheduled.pk, **_iap_snapshot(scheduled)},
     )
+    # Dec 2026: scheduling confirms the date, so Digital Marketing gets its pamphlet task now.
+    from .iap_handover import try_ensure_dm_task
+
+    try_ensure_dm_task(actor=actor, scheduled=scheduled)
     return scheduled
 
 
@@ -465,6 +469,13 @@ def reschedule_iap(*, actor, scheduled_id: int, version: int, starts_at, ends_at
         old=old,
         new={"scheduled": scheduled.pk, **_iap_snapshot(scheduled)},
     )
+    from .iap_handover import comment_on_dm_task
+
+    comment_on_dm_task(
+        actor=actor,
+        scheduled=scheduled,
+        text=f"The session was rescheduled to {to_ist(starts_at):%d %b %Y, %H:%M}.",
+    )
     return scheduled
 
 
@@ -486,6 +497,13 @@ def cancel_iap(*, actor, scheduled_id: int, version: int, reason: str):
         actor=actor,
         new={"scheduled": scheduled.pk, "status": scheduled.status},
         extra={"reason": reason},
+    )
+    from .iap_handover import comment_on_dm_task
+
+    comment_on_dm_task(
+        actor=actor,
+        scheduled=scheduled,
+        text=f"The session was cancelled. Reason: {reason}. The pamphlet is no longer needed.",
     )
     return scheduled
 
@@ -624,3 +642,65 @@ def link_scheduled_iap(*, actor, scheduled_id: int, version: int, session_id: in
         new={"scheduled": scheduled.pk, "session": session.pk},
     )
     return scheduled
+
+
+@transaction.atomic
+def reschedule_missed_appointment(
+    *, actor, appointment_id, version: int, starts_at, ends_at, reason: str
+) -> RmAppointment:
+    """19 Dec 2026. A meeting that was due but did NOT take place is closed as NOT_HELD (never
+    COMPLETED) and a NEW booking is made for the new date. The old row stays as history and the
+    new row points back to it. Runs under the row lock, so a double submit makes one new booking."""
+    employee = _lock_rm(_employee(actor))
+    old = own_appointment(actor, appointment_id, lock=True)
+    _guard_future(old, version)
+    if old.starts_at > timezone.now():
+        raise CrmStateError("This meeting has not started yet; use Reschedule instead.")
+    if not party_still_owned(old):
+        raise CrmStateError("The client or lead is no longer yours; cancel this appointment.")
+    reason = _text(
+        reason, "reason", 1000, required=True, label="The reason the meeting did not happen"
+    )
+    _validate_window(starts_at, ends_at)
+    if busy(employee, starts_at, ends_at):
+        raise ScheduleConflict()
+    before = _snapshot(old)
+    old.status = AppointmentStatus.NOT_HELD
+    old.cancel_reason = reason
+    old.version += 1
+    old.save(update_fields=["status", "cancel_reason", "version", "updated_at"])
+    new = RmAppointment.objects.create(
+        rm=employee,
+        client=old.client,
+        lead=old.lead,
+        starts_at=starts_at,
+        ends_at=ends_at,
+        purpose=old.purpose,
+        mode=old.mode,
+        location=old.location,
+        notes=old.notes,
+        rescheduled_from=old,
+        created_by=actor,
+    )
+    record(
+        action="crm.appointment_not_held_rescheduled",
+        entity_type="crm_appointment",
+        entity_id=old.pk,
+        actor=actor,
+        old=before,
+        new={"status": old.status, "rescheduled_to": new.pk, "starts_at": starts_at.isoformat()},
+        extra={"reason": reason},
+    )
+    return new
+
+
+def meeting_history(appointment: RmAppointment) -> list[RmAppointment]:
+    """The chain of bookings behind this one, oldest first, ending with this booking."""
+    chain = [appointment]
+    seen = {appointment.pk}
+    cur = appointment
+    while cur.rescheduled_from_id and cur.rescheduled_from_id not in seen:
+        cur = cur.rescheduled_from
+        seen.add(cur.pk)
+        chain.append(cur)
+    return list(reversed(chain))

@@ -65,12 +65,21 @@ function serve(access: { can_manage: boolean } | "off", products: PortfolioProdu
 }
 
 describe("Portfolio Product Master access", () => {
-  it("adds the menu entry only when the server says this person can manage products", async () => {
+  it("Dec 2026: the menu entry is hidden from an Admin even when the server says they can manage products (hide only)", async () => {
     server.use(signedInAs("Admin"));
     serve({ can_manage: true });
     renderApp("/");
     const nav = await screen.findByRole("navigation", { name: "Main" });
-    expect(await within(nav).findByRole("link", { name: "Portfolio products" })).toHaveAttribute("href", "/admin/portfolio-products");
+    await within(nav).findByRole("link", { name: "Home" });
+    await new Promise((r) => setTimeout(r, 300)); // give the access answer time to arrive
+    expect(within(nav).queryByRole("link", { name: "Portfolio products" })).toBeNull();
+  });
+
+  it("the page itself still opens for that Admin: nothing was removed", async () => {
+    server.use(signedInAs("Admin"));
+    serve({ can_manage: true });
+    renderApp("/admin/portfolio-products");
+    expect(await screen.findByRole("table", { name: "Portfolio products" })).toBeInTheDocument();
   });
 
   it("shows no entry and no product request to a Boss whose permission list contains the Admin grant", async () => {
@@ -125,10 +134,10 @@ describe("Portfolio Product Master access", () => {
     },
   );
 
-  it("still asks the server for an Admin, and shows the entry only on a yes", async () => {
+  it("still asks the server for an Admin, but the entry stays hidden from the Admin menu", async () => {
     const { asked, nav } = await accessRequests(signedInAs("Admin"));
-    expect(await within(nav).findByRole("link", { name: "Portfolio products" })).toBeInTheDocument();
-    expect(asked()).toBeGreaterThan(0);
+    await waitFor(() => expect(asked()).toBeGreaterThan(0));
+    expect(within(nav).queryByRole("link", { name: "Portfolio products" })).toBeNull();
   });
 
   it("still asks the server for a Boss, and the server's no hides the entry", async () => {

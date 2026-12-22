@@ -79,6 +79,7 @@ function ManagedResponsibilitiesPage() {
 
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
+  const [ownerFilter, setOwnerFilter] = useState("");
 
   // The search runs on the server over the WHOLE allowed set (the list is not paged by the API),
   // so a name beyond the first 25 rows is found. Rows are paged here only for display.
@@ -87,10 +88,21 @@ function ManagedResponsibilitiesPage() {
     isFetching,
     error,
   } = useQuery({
-    queryKey: ["responsibilities", { search }],
-    queryFn: () => responsibilitiesApi.list(search ? { search } : {}),
+    queryKey: ["responsibilities", { search, owner: ownerFilter }],
+    queryFn: () => responsibilitiesApi.list({ ...(search ? { search } : {}), ...(ownerFilter ? { owner: ownerFilter } : {}) }),
     placeholderData: (previous) => previous,
   });
+  // Dec 2026: the Owner filter lists every current owner (from the unfiltered list), and the chosen
+  // owner is sent to the server together with the search, so both narrow the same result.
+  const { data: everyone = [] } = useQuery({
+    queryKey: ["responsibilities", "owner-options"],
+    queryFn: () => responsibilitiesApi.list(),
+  });
+  const ownerOptions = [
+    ...new Map(
+      everyone.filter((r) => r.current_owner).map((r) => [r.current_owner!.employee.id, r.current_owner!.employee.full_name]),
+    ).entries(),
+  ].sort((a, b) => a[1].localeCompare(b[1]));
 
   const [departmentFilter, setDepartmentFilter] = useState("");
   const [page, setPage] = useState(0);
@@ -306,6 +318,25 @@ function ManagedResponsibilitiesPage() {
           ))}
         </TextField>
       )}
+
+      <TextField
+        select
+        size="small"
+        label="Filter by owner"
+        value={ownerFilter}
+        onChange={(event) => {
+          setOwnerFilter(String(event.target.value));
+          setPage(0);
+        }}
+        sx={{ maxWidth: 320 }}
+      >
+        <MenuItem value="">All owners</MenuItem>
+        {ownerOptions.map(([id, name]) => (
+          <MenuItem key={id} value={String(id)}>
+            {name}
+          </MenuItem>
+        ))}
+      </TextField>
 
       <ApiErrorAlert error={error} />
 

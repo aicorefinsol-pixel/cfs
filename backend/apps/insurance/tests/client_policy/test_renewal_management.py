@@ -74,6 +74,12 @@ def as_user(client_for):
     return lambda employee: client_for(employee.user)
 
 
+def _general_type():
+    from .. import cov_b_support
+
+    return cov_b_support.general_type()
+
+
 @pytest.fixture
 def policy_due(ins_client, make_client, make_policy, frozen_today, rm):
     """make_policy with an expiry `days` after 10 Nov 2026 and Rita as responsible employee."""
@@ -86,6 +92,8 @@ def policy_due(ins_client, make_client, make_policy, frozen_today, rm):
         expiry = TODAY + timedelta(days=days)
         policy = make_policy(
             clients[name],
+            # 19 Dec 2026: a General policy (no grace); Health has 15 days, Life 30
+            insurance_type=_general_type().pk,
             policy_number=f"RN-{next(counter)}",
             start_date=(expiry - timedelta(days=364)).isoformat(),
             expiry_date=expiry.isoformat(),

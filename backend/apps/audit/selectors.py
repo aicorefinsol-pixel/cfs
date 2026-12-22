@@ -127,3 +127,41 @@ def search(params, user=None):
     if raw_to := params.get("to"):
         qs = qs.filter(occurred_at__lt=_parse_bound(raw_to, "to", end=True))
     return qs.order_by("-occurred_at", "-id")
+
+
+LOGIN_OUTCOMES = {
+    "SUCCESS": "auth.login",
+    "FAILED": "auth.login_failed",
+    "SIGN_OUT": "auth.logout",
+}
+
+
+def login_history(params):
+    """Dec 2026: the sign-in trail, read from the append-only audit log (no second copy).
+
+    One row per `auth.login` (success), `auth.login_failed`, `auth.logout`. Optional filters:
+    `outcome` = SUCCESS | FAILED | SIGN_OUT, `email` = case-insensitive text in the account or the
+    attempted email, `actor` = user id, `from` / `to` = IST days (or ISO datetimes). Newest first.
+    A password is never stored in these rows (the audit scrubber removes it) and is never returned.
+    """
+    qs = AuditLog.objects.select_related("actor_user").filter(action__in=LOGIN_OUTCOMES.values())
+    if outcome := (params.get("outcome") or "").strip():
+        action = LOGIN_OUTCOMES.get(outcome.upper())
+        if action is None:
+            raise FieldValidationError(fields={"outcome": ["Use SUCCESS, FAILED or SIGN_OUT."]})
+        qs = qs.filter(action=action)
+    if email := (params.get("email") or "").strip():
+        qs = qs.filter(
+            Q(context__actor_email__icontains=email)
+            | Q(context__attempted_email__icontains=email)
+            | Q(actor_user__email__icontains=email)
+        )
+    if actor := params.get("actor"):
+        if not str(actor).isdigit():
+            raise FieldValidationError(fields={"actor": ["Must be a user id."]})
+        qs = qs.filter(actor_user_id=int(actor))
+    if raw_from := params.get("from"):
+        qs = qs.filter(occurred_at__gte=_parse_bound(raw_from, "from", end=False))
+    if raw_to := params.get("to"):
+        qs = qs.filter(occurred_at__lt=_parse_bound(raw_to, "to", end=True))
+    return qs.order_by("-occurred_at", "-id")

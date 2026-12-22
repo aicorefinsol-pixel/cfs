@@ -14,7 +14,7 @@ from apps.audit.models import AuditLog
 from apps.leads.models import Lead, LeadEvent, LeadOriginalSource
 
 pytestmark = pytest.mark.django_db
-CSV_HEADER = "Name,Mobile,Email,City,Source,Campaign,Received\n"
+CSV_HEADER = "Name,Organization Name,Mobile,Email,City,Source,Campaign,Received\n"
 
 
 def _upload(text, name="leads.csv"):
@@ -25,13 +25,13 @@ def test_import_preview_writes_nothing_and_commit_creates_valid_rows(client_for,
     make_lead(phone="9000000099")
     body = (
         CSV_HEADER
-        + "Asha,9000000001,asha@example.com,Jaipur,Meta Ads,Diwali,2026-10-10\n"
-        + "Bina,9000000001,,Jaipur,META_ADS,,\n"  # duplicate in file
-        + "Chetan,9000000099,,Jaipur,Google Ads,,\n"  # duplicate of existing lead
-        + ",9000000003,,Jaipur,META_ADS,,\n"  # missing name
-        + "Dev,abc,,Jaipur,META_ADS,,\n"  # bad phone
-        + "Esha,9000000004,,Jaipur,Billboard,,\n"  # bad source
-        + '=HYPERLINK("x"),9000000005,,Jaipur,WEBSITE,,\n'
+        + "Asha,Org Ltd,9000000001,asha@example.com,Jaipur,Meta Ads,Diwali,2026-10-10\n"
+        + "Bina,Org Ltd,9000000001,,Jaipur,META_ADS,,\n"  # duplicate in file
+        + "Chetan,Org Ltd,9000000099,,Jaipur,Google Ads,,\n"  # duplicate of existing lead
+        + ",Org Ltd,9000000003,,Jaipur,META_ADS,,\n"  # missing name
+        + "Dev,Org Ltd,abc,,Jaipur,META_ADS,,\n"  # bad phone
+        + "Esha,Org Ltd,9000000004,,Jaipur,Billboard,,\n"  # bad source
+        + '=HYPERLINK("x"),Org Ltd,9000000005,,Jaipur,WEBSITE,,\n'
     )
     c = client_for(dm)
     before = Lead.objects.count()
@@ -82,8 +82,8 @@ def test_xlsx_import(client_for, dm):
 
     wb = Workbook()
     ws = wb.active
-    ws.append(["Name", "Phone", "Source"])
-    ws.append(["Farah", "9000000011", "Walk-in"])
+    ws.append(["Name", "Phone", "Source", "Organization Name"])
+    ws.append(["Farah", "9000000011", "Walk-in", "Farah Traders"])
     buf = io.BytesIO()
     wb.save(buf)
     upload = SimpleUploadedFile("leads.xlsx", buf.getvalue())

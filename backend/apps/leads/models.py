@@ -52,6 +52,8 @@ class Lead(models.Model):
     phone_normalized = models.CharField(max_length=15)  # duplicate key; NOT unique (warn only)
     email = models.EmailField(blank=True, default="")
     city = models.CharField(max_length=100, blank=True, default="")
+    # Dec 2026: mandatory on every NEW lead created through the API; blank on older leads.
+    organization_name = models.CharField(max_length=150, blank=True, default="")
     product_interest = models.CharField(max_length=100, blank=True, default="")
     marketing_remarks = models.TextField(blank=True, default="")
     stage = models.CharField(max_length=16, choices=LeadStage.choices, default=LeadStage.UNASSIGNED)

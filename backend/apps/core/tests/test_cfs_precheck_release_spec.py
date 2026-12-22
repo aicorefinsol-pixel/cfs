@@ -109,6 +109,7 @@ CFS_ONE3 = [
 ]
 # The merge that joins the Insurance work chain and CFS ONE: the insurance leaf, REQUIRED, last
 INS_MERGE = ("insurance", "0018_merge_20261215_0851")
+INS_NO_WORK = ("insurance", "0019_insurance_type_set_health_general_life_other")  # 19 Dec 2026
 # RM Add Client, CRM deferred-check intake and Insurance work: REQUIRED, registered after 0024
 CI_SOURCE = ("leads", "0007_internal_entry_source")
 CI_INTAKE = ("clients", "0009_client_intake")
@@ -159,6 +160,7 @@ ALL_REQUIRED = [
     *ROLE_GOV3,
     *CFS_ONE3,
     INS_MERGE,
+    INS_NO_WORK,
 ]
 
 # The real PostgreSQL index definitions (pg_indexes.indexdef) of the two partial unique indexes.
@@ -357,12 +359,12 @@ def test_all_new_migrations_are_required_listed_and_labelled():
         | set(INTAKE_WORK9)
         | set(ROLE_GOV3)
         | set(CFS_ONE3)
-        | {INS_MERGE}
+        | {INS_MERGE, INS_NO_WORK}
     )
     assert (
         len(pc.REQUIRED_MIGRATIONS)
         == len(set(pc.REQUIRED_MIGRATIONS))
-        == 6 + 7 + 1 + 4 + 3 + 5 + 3 + 9 + 3 + 16 + 1 + 9 + 3 + 3 + 1
+        == 6 + 7 + 1 + 4 + 3 + 5 + 3 + 9 + 3 + 16 + 1 + 9 + 3 + 3 + 1 + 1
     )
     assert set(pc.CHECKED_WHEN_APPLIED) == set(ALL_REQUIRED)
     # appended in release order (Package 0 / A / B, then Leave); nothing removed before them
@@ -371,16 +373,17 @@ def test_all_new_migrations_are_required_listed_and_labelled():
     # integration release, then 0024, then intake and Insurance work in dependency order
     # ... then the three role-governance migrations (performance 0020, accounts 0030, 0031), then
     # CFS ONE (insurance 0014-0016 of the conversion branch), then the insurance merge 0018
-    assert pc.NEW_MIGRATIONS[-33:] == [
+    assert pc.NEW_MIGRATIONS[-34:] == [
         *INTEGRATION16,
         ROLE_GRANT,
         *INTAKE_WORK9,
         *ROLE_GOV3,
         *CFS_ONE3,
         INS_MERGE,
+        INS_NO_WORK,
     ]
     assert {pc.ROUND_OF[k] for k in ROLE_GOV3} == {"Role governance"}
-    released = pc.NEW_MIGRATIONS[:-33]  # the earlier releases keep their order, as before
+    released = pc.NEW_MIGRATIONS[:-34]  # the earlier releases keep their order, as before
     assert {pc.ROUND_OF[k] for k in (CI_SOURCE, CI_INTAKE, CI_GRANT)} == {"RM Add Client"}
     assert pc.ROUND_OF[CRM_INTAKE] == "CRM deferred-check intake"
     assert {pc.ROUND_OF[k] for k in INTAKE_WORK9[4:]} == {"Insurance work"}
@@ -688,8 +691,8 @@ def test_nothing_applied_reports_every_required_migration_and_nothing_else():
     found = problems(applied=frozenset())
     # 58 up to accounts 0024 + RM Add Client 3 + CRM intake 1 + Insurance work 5 + role governance 3
     # + insurance 0014-0016 of CFS ONE + the insurance merge 0018
-    assert [kind for kind, _ in found] == ["MIGRATION"] * 74
-    assert len(pc.REQUIRED_MIGRATIONS) == 74
+    assert [kind for kind, _ in found] == ["MIGRATION"] * 75
+    assert len(pc.REQUIRED_MIGRATIONS) == 75
 
 
 @pytest.mark.parametrize("earlier", [M0013, C0006])

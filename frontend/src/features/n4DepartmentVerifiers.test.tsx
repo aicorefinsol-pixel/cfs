@@ -29,7 +29,7 @@ describe("Department-wide verifiers (N4)", () => {
     renderApp("/");
     const nav = await screen.findByRole("navigation", { name: "Main" });
     const labels = within(nav).getAllByRole("link").map((link) => link.textContent);
-    expect(labels).toEqual(["Home", "My profile", "Tasks", "My overdue cases", "Clients", "Transaction verification", "CFS Leads"]);
+    expect(labels).toEqual(["Home", "My profile", "Tasks", "My overdue cases", "Clients", "Transaction verification", "Leads"]);
   });
 
   it("offers verification only on rows of the member's own buckets", async () => {

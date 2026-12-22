@@ -7,7 +7,7 @@ import type { OverdueCase } from "../../api/types";
 import { ApiErrorAlert } from "../../components/ApiErrorAlert";
 import { DateTimeText } from "../../components/DateTimeText";
 import { PRIORITY_LABEL } from "../tasks/labels";
-import { formatOverdueMinutes, OPENED_VIA_LABEL, OVERDUE_CAUSE_LABEL } from "./labels";
+import { formatOverdueMinutes, OPENED_VIA_LABEL, OVERDUE_CAUSE_LABEL, OVERDUE_DECISION_LABEL, OVERDUE_HISTORY_LABEL } from "./labels";
 import { ReasonForm, ReviewForm } from "./OverdueForms";
 import { OverdueStatusChip, Panel, Row } from "./parts";
 import { useOverdueCase } from "./queries";
@@ -19,6 +19,11 @@ function statusMessage(c: OverdueCase): { severity: "warning" | "info" | "succes
     return c.can_review
       ? { severity: "warning", text: "The employee has submitted a reason. Your review is needed." }
       : { severity: "info", text: "The reason has been submitted and is waiting for review." };
+  }
+  if (c.status === "CLARIFICATION_REQUIRED") {
+    return c.can_submit
+      ? { severity: "warning", text: "The reviewer needs more detail. Please answer and resubmit your reason." }
+      : { severity: "info", text: `Waiting for ${c.employee.full_name} to answer the reviewer's question.` };
   }
   return c.can_submit
     ? { severity: "warning", text: "This task passed its deadline while assigned to you. Please submit the reason." }
@@ -103,6 +108,7 @@ export function OverdueCaseDetailPage() {
             <Panel title="Reviewer's decision">
               {reviewed ? (
                 <>
+                  <Row label="Decision">{c.review_decision ? OVERDUE_DECISION_LABEL[c.review_decision] : "—"}</Row>
                   <Row label="Authoritative cause">{c.cause ? OVERDUE_CAUSE_LABEL[c.cause] : "—"}</Row>
                   <Row label="Review remark">{c.review_remark}</Row>
                   <Row label="Reviewed at"><DateTimeText value={c.reviewed_at} /></Row>
@@ -111,7 +117,18 @@ export function OverdueCaseDetailPage() {
               ) : (
                 <Typography variant="body2" color="text.secondary">Not reviewed yet.</Typography>
               )}
-              {c.can_review && <ReviewForm overdueCase={c} onDone={() => setNotice("Your review was recorded. The case is now closed.")} />}
+              {c.can_review && <ReviewForm overdueCase={c} onDone={(d) => setNotice(d === "CLARIFICATION_REQUIRED" ? "Clarification was requested from the employee." : "Your review was recorded. The case is now closed.")} />}
+            </Panel>
+            <Panel title="Review history">
+              {c.history && c.history.length > 0 ? c.history.map((e) => (
+                <Stack key={e.id} sx={{ py: 0.5 }}>
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                    {OVERDUE_HISTORY_LABEL[e.kind]}{e.category ? ` · ${OVERDUE_CAUSE_LABEL[e.category]}` : ""}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary"><DateTimeText value={e.created_at} /> · {e.actor.email}</Typography>
+                  {e.text && <Typography variant="body2" sx={{ whiteSpace: "pre-wrap" }}>{e.text}</Typography>}
+                </Stack>
+              )) : <Typography variant="body2" color="text.secondary">No history recorded yet.</Typography>}
             </Panel>
           </Stack>
         </Grid>

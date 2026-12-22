@@ -132,6 +132,9 @@ def submit_prospect(*, actor, data: dict) -> SourcedProspect:
     name = (data.get("name") or "").strip()
     if not name:
         raise FieldValidationError(fields={"name": ["Enter the prospect's name."]})
+    organization = (data.get("organization_name") or "").strip()
+    # Organization name is maintained on Marketing Lead Management records. It is optional
+    # on this separate company-sourcing flow; keep it when another trusted flow supplies it.
     mobile = _mobile(data.get("mobile"))
     if len(mobile) != 10:
         raise FieldValidationError(fields={"mobile": ["Enter a 10-digit mobile number."]})
@@ -199,6 +202,7 @@ def submit_prospect(*, actor, data: dict) -> SourcedProspect:
             prospect = SourcedProspect.objects.create(
                 product=product,
                 name=name[:150],
+                organization_name=organization[:150],
                 name_key=key,
                 mobile=mobile,
                 details=(data.get("details") or "")[:2000],

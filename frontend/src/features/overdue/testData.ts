@@ -13,7 +13,7 @@ export function makeCase(overrides: Partial<OverdueCase> = {}): OverdueCase {
     sla_start_at: "2026-10-05T04:30:00Z", sla_due_at: "2026-10-05T05:30:00Z", sla_rule_code: "ONE_HOUR",
     sla_rule_name: "One hour", overdue_at: "2026-10-05T05:30:00Z", completed_at: null, overdue_minutes: 75,
     reason_category: "", explanation: "", submitted_at: null, submitted_by: null,
-    cause: "", review_remark: "", reviewed_at: null, reviewed_by: null, version: 1,
+    cause: "", review_remark: "", review_decision: "", history: [], reviewed_at: null, reviewed_by: null, version: 1,
     can_submit: true, can_review: false,
     ...overrides,
   };
@@ -42,6 +42,7 @@ export function overdueHandlers(options: {
   detail?: () => Response;
   submit?: (body: unknown) => Response;
   review?: (body: unknown) => Response;
+  decide?: (body: unknown) => Response;
   ownEmployee?: () => Response;
 }) {
   const seen = options.seen ?? [];
@@ -67,6 +68,10 @@ export function overdueHandlers(options: {
     http.post("*/api/v1/overdue-cases/:id/submit/", async ({ request }) => {
       const entry = await record(request);
       return (options.submit ?? (() => HttpResponse.json(SUBMITTED)))(entry.body);
+    }),
+    http.post("*/api/v1/overdue-cases/:id/decide/", async ({ request }) => {
+      const entry = await record(request);
+      return (options.decide ?? options.review ?? (() => HttpResponse.json(REVIEWED)))(entry.body);
     }),
     http.post("*/api/v1/overdue-cases/:id/review/", async ({ request }) => {
       const entry = await record(request);

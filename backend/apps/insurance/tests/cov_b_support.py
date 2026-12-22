@@ -82,6 +82,9 @@ def policy_due(ins_client, make_client, make_policy, frozen_today, rm):
         expiry = TODAY + timedelta(days=days)
         policy = make_policy(
             clients[name],
+            # 19 Dec 2026: Health now has a 15-day grace before it is overdue and Life 30; these
+            # shared cases test plain overdue mechanics, so they use a General policy.
+            insurance_type=general_type().pk,
             policy_number=f"CB-{next(counter)}",
             start_date=(expiry - timedelta(days=364)).isoformat(),
             expiry_date=expiry.isoformat(),
@@ -93,6 +96,18 @@ def policy_due(ins_client, make_client, make_policy, frozen_today, rm):
         return policy
 
     return _make
+
+
+def general_type():
+    """The General insurance type (no grace period); created on first use, never duplicated."""
+    from apps.insurance.models import InsuranceOption, OptionKind
+
+    row, _ = InsuranceOption.objects.get_or_create(
+        kind=OptionKind.INSURANCE_TYPE,
+        code="GENERAL",
+        defaults={"label": "General", "sort_order": 30},
+    )
+    return row
 
 
 def case_of(policy):

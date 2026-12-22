@@ -97,7 +97,7 @@ export function CreateLeadDialog({ onClose, client, onCreated }: {
           {user?.employee_id == null && user?.roles?.includes("Admin") ? (
             <Alert severity="info">
               You are creating this lead as an Admin. It has no source employee, so nobody earns sourcing credit. It goes straight to
-              the team that works it, the processing employee is scored as usual, and you follow it under Sent by me or All leads.
+              the team that works it, the processing employee is scored as usual, and you follow it under Sent by me or All pipeline.
               Choose the Relationship Manager yourself wherever one is needed.
             </Alert>
           ) : (

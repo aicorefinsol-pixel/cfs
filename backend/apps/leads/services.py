@@ -43,7 +43,15 @@ from .models import (
 )
 from .phone import PhoneError, normalize_phone
 
-EDITABLE = ("name", "phone", "email", "city", "product_interest", "marketing_remarks")
+EDITABLE = (
+    "name",
+    "organization_name",
+    "phone",
+    "email",
+    "city",
+    "product_interest",
+    "marketing_remarks",
+)
 MIN_REASON = 5
 
 
@@ -151,6 +159,9 @@ def create_lead(*, actor, data: dict, override_reason: str | None = None) -> Lea
     email = _clean_text(data, "email", 254)
     _check_email(email)
     city = _clean_text(data, "city", 100)
+    # Dec 2026: Organization Name is mandatory for EVERY new lead, whichever route creates it
+    # (API, CSV import, HR IAP rotation, any internal caller). Historical leads are never touched.
+    organization = _clean_text(data, "organization_name", 150, required=True)
     product = _clean_text(data, "product_interest", 100)
     remarks = (data.get("marketing_remarks") or "").strip()
     source = data.get("source")
@@ -181,6 +192,7 @@ def create_lead(*, actor, data: dict, override_reason: str | None = None) -> Lea
             "phone_normalized": key,
             "email": email,
             "city": city,
+            "organization_name": organization,
             "product_interest": product,
             "marketing_remarks": remarks,
             "received_at": received_at,
@@ -271,8 +283,11 @@ def update_lead_details(
     _guard(lead, version)
 
     old = _raw_snapshot(lead)
+    old_org = lead.organization_name
     if "name" in data:
         lead.name = _clean_text(data, "name", 150, required=True)
+    if "organization_name" in data:
+        lead.organization_name = _clean_text(data, "organization_name", 150, required=True)
     if "email" in data:
         lead.email = _clean_text(data, "email", 254)
         _check_email(lead.email)
@@ -303,6 +318,8 @@ def update_lead_details(
         for k in new
         if old[k] != new[k]
     }
+    if old_org != lead.organization_name:
+        changed["organization_name"] = {"old": old_org, "new": lead.organization_name}
     if not changed:
         raise FieldValidationError(fields={"non_field_errors": ["Nothing was changed."]})
     lead.version += 1

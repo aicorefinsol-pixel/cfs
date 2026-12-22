@@ -49,8 +49,7 @@ describe("Loan role and department navigation", () => {
   it("the role alone (not filed in LOAN) has no Transaction verification: that stays department-bound", async () => {
     server.use(loanEmployee({ department: false }));
     renderApp("/");
-    // The "Leads" label is department-based (OPS, LOAN, INS, HR), so the role alone keeps "CFS Leads" (as in navigation.test).
-    expect(await menuLabels()).toEqual(["Home", "My profile", "Tasks", "My overdue cases", "Responsibilities", "CFS Leads"]);
+    expect(await menuLabels()).toEqual(["Home", "My profile", "Tasks", "My overdue cases", "Responsibilities", "Leads"]);
   });
 
   it("a LOAN-department member WITHOUT the Loan role gets no Tasks or Responsibilities (the role is the only grant)", async () => {
@@ -91,7 +90,7 @@ describe("Loan role and department navigation", () => {
       "tasks.manage_team_tasks", "tasks.assign", "recurring.manage_team_responsibilities", "overdue.review_team_cases"]));
     renderApp("/");
     const labels = await menuLabels();
-    for (const extra of ["Overdue review queue", "Schedules", "Employees", "Operations monitor", "Completion reviews"]) {
+    for (const extra of ["Overdue review queue", "Schedules", "Employees", "CFS Monitor", "Completion reviews"]) {
       expect(labels).toContain(extra);
     }
   });

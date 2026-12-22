@@ -369,7 +369,21 @@ class ProposalLineSerializer(serializers.Serializer):
     evidence_reference = serializers.CharField()
 
 
+class SummarySerializer(serializers.Serializer):
+    """19 Dec 2026: the RM's Date - As of / Reason / Attachment of one round."""
+
+    id = serializers.IntegerField()
+    as_of_date = serializers.DateField()
+    reason = serializers.CharField()
+    nothing_changes = serializers.BooleanField()
+    attachment_name = serializers.CharField()
+    ops_task_id = serializers.IntegerField(allow_null=True)
+    ops_task_note = serializers.CharField()
+    created_at = serializers.DateTimeField()
+
+
 class RevisionSerializer(serializers.Serializer):
+    summary = serializers.SerializerMethodField()
     id = serializers.IntegerField()
     number = serializers.IntegerField()
     status = serializers.CharField()
@@ -382,6 +396,10 @@ class RevisionSerializer(serializers.Serializer):
     submitted_at = serializers.DateTimeField(allow_null=True)
     version = serializers.IntegerField()
     lines = ProposalLineSerializer(many=True)
+
+    def get_summary(self, obj) -> dict | None:
+        row = getattr(obj, "summary", None)
+        return SummarySerializer(row).data if row is not None else None
 
     def get_created_by(self, obj) -> str:
         return _name(obj.created_by)
@@ -543,3 +561,11 @@ class ReviewHistoryRowSerializer(serializers.Serializer):
 
     def get_decided_by_name(self, obj) -> str:
         return _name(obj.decided_by)
+
+
+class ReviewSummarySubmitSerializer(serializers.Serializer):
+    version = serializers.IntegerField(min_value=1)
+    as_of_date = serializers.DateField(required=False, allow_null=True, default=None)
+    reason = serializers.CharField(required=False, allow_blank=True, default="")
+    nothing_changes = serializers.BooleanField(required=False, default=False)
+    attachment = serializers.FileField(required=False, allow_null=True, default=None)

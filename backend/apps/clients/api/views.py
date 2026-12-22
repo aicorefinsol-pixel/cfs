@@ -2,9 +2,11 @@
 (own client vs all clients) under a row lock. Not-yours and missing clients give the same 404."""
 
 from django.db.models import Count
+from django.http import FileResponse
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
 from rest_framework.generics import GenericAPIView
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.response import Response
 
@@ -308,6 +310,52 @@ class ReviewSubmitView(GenericAPIView):
         ser.is_valid(raise_exception=True)
         review = portfolio.submit_review(actor=request.user, review_id=pk, **ser.validated_data)
         return Response(s.ReviewSerializer(review, context={"request": request}).data)
+
+
+class ReviewSummarySubmitView(GenericAPIView):
+    """19 Dec 2026: submit the draft round as a summary (Date - As of, Reason, Attachment)."""
+
+    permission_classes = [_ROLE_READERS]
+    serializer_class = s.ReviewSummarySubmitSerializer
+    parser_classes = [MultiPartParser, FormParser]
+
+    @extend_schema(tags=[TAG], responses={200: s.ReviewSerializer, **_ERR})
+    def post(self, request, pk):
+        ser = self.get_serializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        review = portfolio.submit_summary(actor=request.user, review_id=pk, **ser.validated_data)
+        return Response(s.ReviewSerializer(review, context={"request": request}).data)
+
+
+class ReviewSummaryDownloadView(GenericAPIView):
+    """The attachment of one round: whoever can see the review, and the Operations employee who
+    holds the task created from it."""
+
+    permission_classes = [IsAuthenticated]
+    serializer_class = s.SummarySerializer
+
+    @extend_schema(tags=[TAG], responses={200: bytes, **_ERR})
+    def get(self, request, pk, summary_id):
+        from ..models import PortfolioReviewSummary
+
+        row = (
+            PortfolioReviewSummary.objects.select_related(
+                "revision__review__client", "ops_task__assigned_to"
+            )
+            .filter(pk=summary_id, revision__review_id=pk)
+            .first()
+        )
+        if row is None:
+            raise ClientNotFound()
+        review = row.revision.review
+        task = row.ops_task
+        is_ops_assignee = task is not None and task.assigned_to.user_id == request.user.pk
+        visible = selectors.visible_clients(request.user).filter(pk=review.client_id).exists()
+        if not (visible or is_ops_assignee):
+            raise ClientNotFound()
+        return FileResponse(
+            row.attachment.open("rb"), as_attachment=True, filename=row.attachment_name
+        )
 
 
 def _review(request, pk):

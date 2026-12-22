@@ -63,7 +63,7 @@ export function policyWith(overrides: Partial<InsurancePolicyDetail> = {}, term:
 
 export const SUMMARY: RenewalSummary = {
   as_of: "2026-11-10", month: "2026-11",
-  buckets: { overdue: 2, today: 1, days_1_7: 3, days_8_15: 0, days_16_30: 4, days_30_plus: 12 },
+  buckets: { overdue: 2, grace: 0, today: 1, days_1_7: 3, days_8_15: 0, days_16_30: 4, days_30_plus: 12 },
   pending_count: 22, lapsed_count: 5, declined_count: 2, renewed_count: 7,
 };
 

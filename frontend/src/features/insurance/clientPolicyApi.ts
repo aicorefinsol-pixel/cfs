@@ -115,7 +115,7 @@ export interface InsuranceClientFilters {
 
 export type PolicyStatus = "ACTIVE" | "LAPSED" | "CANCELLED";
 export type PremiumFrequency = "ANNUAL" | "HALF_YEARLY" | "QUARTERLY" | "MONTHLY" | "SINGLE";
-export type RenewalBucket = "overdue" | "today" | "days_1_7" | "days_8_15" | "days_16_30" | "days_30_plus";
+export type RenewalBucket = "overdue" | "grace" | "today" | "days_1_7" | "days_8_15" | "days_16_30" | "days_30_plus";
 export type PolicyAction = "lapse" | "cancel" | "reinstate";
 /** Renewal status of the current term; separate from the lifecycle PolicyStatus.
  * With a renewal case: the case status. Without one: PENDING (due within 30 days), UPCOMING

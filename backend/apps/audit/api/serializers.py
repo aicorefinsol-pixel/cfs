@@ -47,3 +47,31 @@ class AuditLogSerializer(serializers.ModelSerializer):
         if obj.actor_user_id is None:
             return None
         return obj.context.get("actor_email") or obj.actor_user.email
+
+
+_OUTCOME = {"auth.login": "SUCCESS", "auth.login_failed": "FAILED", "auth.logout": "SIGN_OUT"}
+
+
+class LoginHistorySerializer(serializers.ModelSerializer):
+    """A login-history row: who, when, outcome, from where. No password, token
+    or session key exists in the source row, and none is returned."""
+
+    outcome = serializers.SerializerMethodField()
+    email = serializers.SerializerMethodField()
+    user_agent = serializers.SerializerMethodField()
+    user_id = serializers.IntegerField(source="actor_user_id", allow_null=True, read_only=True)
+
+    class Meta:
+        model = AuditLog
+        fields = ["id", "occurred_at", "outcome", "email", "user_id", "ip", "user_agent"]
+        read_only_fields = fields
+
+    def get_outcome(self, obj) -> str:
+        return _OUTCOME.get(obj.action, obj.action)
+
+    def get_email(self, obj) -> str | None:
+        context = obj.context or {}
+        return context.get("actor_email") or context.get("attempted_email")
+
+    def get_user_agent(self, obj) -> str:
+        return (obj.context or {}).get("user_agent", "")

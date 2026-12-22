@@ -5,14 +5,14 @@ import { describe, expect, it } from "vitest";
 import { PERM } from "../api/types";
 import { makeMe, server } from "../test/server";
 import { renderApp } from "../test/utils";
-import { LEADS_LABEL_DEPARTMENTS, NAV_ITEMS, visibleNavItems } from "./navigation";
+import { HIDE_ADMIN_ONLY_TABS, NAV_ITEMS, hidesAdminOnlyTabs, visibleNavItems } from "./navigation";
 
 // Dec 2026: the menu changes department by department. The pages, routes and permissions stay.
 const everyPerm = (perm: string) => (Object.values(PERM) as string[]).includes(perm);
 const labelsFor = (departmentCode: string | undefined, roles: string[] = ["Employee"], insuranceAccess = false) =>
   visibleNavItems(everyPerm, { roles, departmentCode, insuranceAccess }).map((item) => item.label);
 
-const OPERATIONS_REMOVED = ["Overdue review queue", "Schedules", "Employees", "Operations monitor", "Completion reviews", "Transaction verification"];
+const OPERATIONS_REMOVED = ["Overdue review queue", "Schedules", "Employees", "CFS Monitor", "Completion reviews", "Transaction verification"];
 const HR_REMOVED = ["KRA configuration", "IAP verification", "My IAP submissions"];
 const HR_ROLES = ["HR"];
 
@@ -26,18 +26,18 @@ function expectOnlyThese(department: string, roles: string[], removed: string[],
 }
 
 describe("Department-specific navigation (Dec 2026)", () => {
-  it("Operations loses exactly six entries and renames CFS Leads to Leads", () => {
-    expectOnlyThese("OPS", ["Employee"], OPERATIONS_REMOVED, { "CFS Leads": "Leads" });
+  it("Operations loses exactly six entries; its lead entry is named Leads", () => {
+    expectOnlyThese("OPS", ["Employee"], OPERATIONS_REMOVED);
   });
 
-  it("Insurance loses only Transaction verification and renames CFS Leads to Leads", () => {
-    expectOnlyThese("INS", ["Insurance"], ["Transaction verification"], { "CFS Leads": "Leads" }, true);
+  it("Insurance loses only Transaction verification; its lead entry is named Leads", () => {
+    expectOnlyThese("INS", ["Insurance"], ["Transaction verification"], {}, true);
     expect(labelsFor("INS", ["Insurance"], true)).toEqual(expect.arrayContaining(["Insurance Work", "Insurance Clients", "Insurance Renewals", "Tasks", "Responsibilities"]));
   });
 
-  it("Loan loses only Transaction verification (by department as well as by role) and renames CFS Leads to Leads", () => {
+  it("Loan loses only Transaction verification (by department as well as by role); its lead entry is named Leads", () => {
     // "Loan clients" is department-scoped to LOAN (an existing entry), so it is compared apart.
-    const base = labelsFor(undefined).filter((l) => l !== "Transaction verification").map((l) => (l === "CFS Leads" ? "Leads" : l));
+    const base = labelsFor(undefined).filter((l) => l !== "Transaction verification");
     const loan = labelsFor("LOAN");
     expect(loan.filter((l) => l !== "Loan clients")).toEqual(base);
     expect(loan).toContain("Loan clients");
@@ -52,8 +52,8 @@ describe("Department-specific navigation (Dec 2026)", () => {
     expect(rm).not.toContain("Review schedule");
   });
 
-  it("HR loses exactly Configuration, IAP verification and My IAP submissions, and renames CFS Leads to Leads", () => {
-    expectOnlyThese("HR", HR_ROLES, HR_REMOVED, { "CFS Leads": "Leads" });
+  it("HR loses exactly Configuration, IAP verification and My IAP submissions,; its lead entry is named Leads", () => {
+    expectOnlyThese("HR", HR_ROLES, HR_REMOVED);
     expect(labelsFor("HR", HR_ROLES)).toEqual(expect.arrayContaining(["IAP Management", "Hiring Workspace", "SLA reason review", "Company calendar"]));
   });
 
@@ -123,8 +123,52 @@ describe("Department-specific navigation (Dec 2026)", () => {
     }
   });
 
-  it("the Leads label list is unchanged", () => {
-    expect(LEADS_LABEL_DEPARTMENTS).toEqual(["OPS", "LOAN", "INS", "HR"]);
+  it("employee accounts see the page as Leads, Admin keeps CFS Pipeline (19 Dec 2026)", () => {
+    const adminLabels = visibleNavItems((perm: string) => everyPerm(perm) && perm !== PERM.workOwnLeads, { roles: ["Admin"], departmentCode: "", insuranceAccess: false }).map((item) => item.label);
+    expect(adminLabels).toContain("CFS Pipeline");
+    const noRmLeads = (perm: string) => everyPerm(perm) && perm !== PERM.workOwnLeads;
+    for (const department of ["OPS", "LOAN", "INS", "HR"]) {
+      const labels = visibleNavItems(noRmLeads, { roles: department === "HR" ? HR_ROLES : ["Employee"], departmentCode: department, insuranceAccess: department === "INS" })
+        .map((item) => item.label);
+      expect(labels).toContain("Leads");
+      expect(labels).not.toContain("CFS Pipeline");
+    }
+  });
+});
+
+// Dec 2026: four tabs are hidden from the Admin menu. Hide only: the entries stay in NAV_ITEMS, the Boss keeps them, and
+// flipping HIDE_ADMIN_ONLY_TABS shows them to Admin again.
+describe("Four tabs hidden from the Admin menu", () => {
+  const HIDDEN = ["H10 hiring matrix", "HR IAP events", "HR IAP submissions"];
+  const ADMIN = ["Admin"];
+
+  it("the switch is on, and the entries still exist in the navigation table (nothing is deleted)", () => {
+    expect(HIDE_ADMIN_ONLY_TABS).toBe(true);
+    const flagged = NAV_ITEMS.filter((item) => item.hideForAdmin).map((item) => item.label);
+    expect([...flagged].sort()).toEqual([...HIDDEN].sort());
+    for (const label of HIDDEN) expect(NAV_ITEMS.map((item) => item.label)).toContain(label);
+  });
+
+  it("an Admin is not offered them, in any department, and keeps the neighbouring entries", () => {
+    for (const department of [undefined, "OPS", "HR", "INS", "LOAN", "DM"]) {
+      const labels = labelsFor(department, ADMIN);
+      for (const label of HIDDEN) expect(labels).not.toContain(label);
+      for (const kept of ["HR IAP settings", "Hiring requirements", "SLA reason review", "Audit log"]) expect(labels).toContain(kept);
+    }
+  });
+
+  it("the Boss, who also holds the Admin role, keeps all three", () => {
+    const labels = labelsFor(undefined, ["Admin", "Boss"]);
+    for (const label of HIDDEN) expect(labels).toContain(label);
+    expect(hidesAdminOnlyTabs(["Admin", "Boss"])).toBe(false);
+    expect(hidesAdminOnlyTabs(["Admin"])).toBe(true);
+  });
+
+  it("other roles are unaffected: the roles that never saw these entries still do not, and nothing else moves", () => {
+    for (const roles of [["HR"], ["Employee"], ["Relationship Manager", "Employee"]]) {
+      const labels = labelsFor(undefined, roles);
+      for (const label of HIDDEN) expect(labels.includes(label)).toBe(NAV_ITEMS.find((i) => i.label === label)?.anyRoles?.some((r) => roles.includes(r)) ?? false);
+    }
   });
 });
 

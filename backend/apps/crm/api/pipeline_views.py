@@ -114,6 +114,18 @@ class PipelineDetailView(_Base):
         return Response(pipeline.detail(request.user, pk))
 
 
+class PipelineScoringView(_Base):
+    """21 Dec 2026: read-only KPI scoring status of the three pipeline activities."""
+
+    permission_classes = [WRITERS]
+
+    @extend_schema(tags=[TAG], operation_id="crm_pipeline_scoring", responses={200: dict})
+    def get(self, request, pk):
+        from .. import kpi_scoring
+
+        return Response(kpi_scoring.scoring(request.user, pk))
+
+
 class InterestedView(_Base):
     permission_classes = [WRITERS]
     serializer_class = PipelineInterestedIn
@@ -241,5 +253,67 @@ class CallView(_Base):
         d = _parse(PipelineCallIn, request)
         return Response(
             pipeline.log_call(actor=request.user, opportunity_id=pk, **d),
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class PipelineMeetingIn(sr.Serializer):
+    starts_at = sr.DateTimeField()
+    ends_at = sr.DateTimeField()
+    purpose = sr.CharField(allow_blank=True)
+    mode = sr.CharField()
+    location = sr.CharField(required=False, allow_blank=True, default="")
+    notes = sr.CharField(required=False, allow_blank=True, default="")
+
+
+class PipelineMeetingHeldIn(sr.Serializer):
+    version = sr.IntegerField(min_value=1)
+
+
+class PipelineMeetingNotHeldIn(sr.Serializer):
+    version = sr.IntegerField(min_value=1)
+    starts_at = sr.DateTimeField()
+    ends_at = sr.DateTimeField()
+    reason = sr.CharField(allow_blank=True)
+
+
+class MeetingBookView(_Base):
+    permission_classes = [WRITERS]
+    serializer_class = PipelineMeetingIn
+
+    @extend_schema(tags=[TAG], request=PipelineMeetingIn, responses={201: dict})
+    def post(self, request, pk):
+        d = _parse(PipelineMeetingIn, request)
+        return Response(
+            pipeline.book_meeting(actor=request.user, opportunity_id=pk, **d),
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class MeetingHeldView(_Base):
+    permission_classes = [WRITERS]
+    serializer_class = PipelineMeetingHeldIn
+
+    @extend_schema(tags=[TAG], request=PipelineMeetingHeldIn, responses={200: dict})
+    def post(self, request, pk, appointment_id):
+        d = _parse(PipelineMeetingHeldIn, request)
+        return Response(
+            pipeline.meeting_held(
+                actor=request.user, opportunity_id=pk, appointment_id=appointment_id, **d
+            )
+        )
+
+
+class MeetingNotHeldView(_Base):
+    permission_classes = [WRITERS]
+    serializer_class = PipelineMeetingNotHeldIn
+
+    @extend_schema(tags=[TAG], request=PipelineMeetingNotHeldIn, responses={201: dict})
+    def post(self, request, pk, appointment_id):
+        d = _parse(PipelineMeetingNotHeldIn, request)
+        return Response(
+            pipeline.meeting_not_held(
+                actor=request.user, opportunity_id=pk, appointment_id=appointment_id, **d
+            ),
             status=status.HTTP_201_CREATED,
         )

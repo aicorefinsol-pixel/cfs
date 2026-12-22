@@ -26,7 +26,7 @@ import { usePortfolioAccess } from "../features/portfolio/changesQueries";
 import { useProductAccess } from "../features/portfolio/queries";
 import { useRedemptionAccess } from "../features/redemptions/queries";
 import { useAuth } from "./AuthProvider";
-import { activeNavPath, visibleNavItems } from "./navigation";
+import { activeNavPath, hidesAdminOnlyTabs, visibleNavItems } from "./navigation";
 import { tokens } from "./theme";
 
 const DRAWER_WIDTH = 232;
@@ -64,7 +64,8 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
   if (lr && (lr.can_review || lr.can_view_all || lr.can_view_escalations || lr.can_configure_reminders || lr.can_revoke)) {
     items.push({ label: "Leave review", to: "/leave/review" });
   }
-  if (productAccess.data?.can_manage === true) {
+  // Dec 2026: hidden from the Admin menu only (the page, its route and its APIs stay; see HIDE_ADMIN_ONLY_TABS).
+  if (productAccess.data?.can_manage === true && !hidesAdminOnlyTabs(roles)) {
     items.push({ label: "Portfolio products", to: "/admin/portfolio-products" });
   }
   const pc = portfolioChanges.data;

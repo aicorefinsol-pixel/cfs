@@ -26,7 +26,7 @@ describe("SLA reason review center", () => {
     renderApp("/reason-review");
     const table = await screen.findByRole("table", { name: "Overdue reasons" });
     const text = table.textContent ?? "";
-    for (const s of ["CFS Leads", "Insurance Leads", "Loan Leads", "HR Hiring"]) expect(text).toContain(s);
+    for (const s of ["CFS Pipeline", "Insurance Leads", "Loan Leads", "HR Hiring"]) expect(text).toContain(s);
     for (const h of ["Employee", "SLA stage", "Original due", "Overdue", "Reason", "Status", "Reviewer"]) expect(within(table).getByRole("columnheader", { name: h })).toBeInTheDocument();
   });
   it("the source filter is sent to the server", async () => {

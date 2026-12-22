@@ -12,7 +12,7 @@ import { CombinedFollowUps } from "./CombinedFollowUps";
 export type WorkspaceTab = "dm" | "business";
 const TABS: { value: WorkspaceTab; label: string }[] = [
   { value: "dm", label: "DM Assigned Leads" },
-  { value: "business", label: "CFS Leads" },
+  { value: "business", label: "Leads" },
 ];
 const STORE = "rm-workspace-tab";
 const SWIPE_PX = 60;
@@ -49,7 +49,7 @@ export function RmWorkspacePage() {
     <Stack spacing={2}>
       <Box>
         <Typography variant="h2" component="h1">Leads</Typography>
-        <Typography color="text.secondary">Your follow-ups, DM Assigned leads and CFS Leads in one place.</Typography>
+        <Typography color="text.secondary">Your follow-ups, DM Assigned leads and Leads in one place.</Typography>
       </Box>
       <CombinedFollowUps />
       <Tabs value={tab} onChange={(_, v: WorkspaceTab) => choose(v)} aria-label="Leads views" variant="fullWidth">

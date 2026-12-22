@@ -100,8 +100,17 @@ def filter_responsibilities(qs, params):
     `search` = case-insensitive text in the name or code (whitespace-trimmed; blank = no filter),
     `department` = department id, `is_active` = true/false, `owner` = current-owner employee id
     (the ownership row valid today). Filtering is done in the database over the WHOLE allowed
-    set, so a search is never limited to one page of results."""
+    set, so a search is never limited to one page of results.
+
+    Dec 2026: a responsibility deleted by an Admin (soft delete, `deleted_at` set) is left out of
+    every
+    list, search and filter result. Nothing is removed: the row, its owners, schedules and generated
+    tasks stay, and `include_deleted=true` (an explicit opt-in used by the restore screen) brings
+    the
+    deleted rows back. Detail, edit and restore requests do not go through this filter."""
     params = params or {}
+    if str(params.get("include_deleted") or "").lower() not in ("true", "1"):
+        qs = qs.filter(deleted_at__isnull=True)
     search = (params.get("search") or "").strip()
     if search:
         qs = qs.filter(Q(name__icontains=search) | Q(code__icontains=search))

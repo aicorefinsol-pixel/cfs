@@ -58,3 +58,64 @@ def due_expression(prefix: str = ""):
     """Database expression for the effective renewal date: COALESCE(renewal_date, expiry_date).
     `prefix` is the relation path to the term, e.g. "current_term__"."""
     return Coalesce(F(f"{prefix}renewal_date"), F(f"{prefix}expiry_date"))
+
+
+# --- Grace periods (Dec 2026) ----------------------------------------------------------------
+# Life renewals are overdue only after 30 days past the renewal date, Health after 15. General,
+# Other and every other type are unchanged (overdue from the day after the renewal date). The
+# renewal date itself stays the due date everywhere: reminders, the 30-45 day tracker, cohorts and
+# the KPI measures keep running on it. Only the "overdue" decision moves.
+LIFE_GRACE_DAYS = 30
+HEALTH_GRACE_DAYS = 15
+_LIFE_CODES = ("LIFE", "LIFE_INS")
+_HEALTH_CODES = ("HEALTH", "HEALTH_INS", "MEDICAL")
+
+
+def grace_days_for(option) -> int:
+    """Grace days of an insurance type option (a row, or None): Life 30, Health 15, else 0. The
+    type is recognised by its code (LIFE, HEALTH, ...) or a label that starts with "Life" or
+    "Health", so a type added by the Admin command is covered too."""
+    if option is None:
+        return 0
+    code = (option.code or "").upper()
+    label = (option.label or "").strip().lower()
+    if code in _LIFE_CODES or label.startswith("life"):
+        return LIFE_GRACE_DAYS
+    if code in _HEALTH_CODES or label.startswith("health"):
+        return HEALTH_GRACE_DAYS
+    return 0
+
+
+def is_past_grace(due, option, today) -> bool:
+    """True when `today` is after due + the type's grace days (the day after the last grace day)."""
+    from datetime import timedelta
+
+    return due + timedelta(days=grace_days_for(option)) < today
+
+
+def past_grace_q(today, due_field: str, type_prefix: str):
+    """Q for rows whose `due_field` is past its type's grace. `type_prefix` is the relation path
+    to the insurance type option, e.g. "policy__insurance_type" (NULL type counts as no grace)."""
+    from datetime import timedelta
+
+    from django.db.models import Q
+
+    life = Q(**{f"{type_prefix}__code__in": _LIFE_CODES}) | Q(
+        **{f"{type_prefix}__label__istartswith": "life"}
+    )
+    health = (
+        Q(**{f"{type_prefix}__code__in": _HEALTH_CODES})
+        | Q(**{f"{type_prefix}__label__istartswith": "health"})
+    ) & ~life
+    return (
+        (life & Q(**{f"{due_field}__lt": today - timedelta(days=LIFE_GRACE_DAYS)}))
+        | (health & Q(**{f"{due_field}__lt": today - timedelta(days=HEALTH_GRACE_DAYS)}))
+        | (~life & ~health & Q(**{f"{due_field}__lt": today}))
+    )
+
+
+def in_grace_q(today, due_field: str, type_prefix: str):
+    """Q for rows past their renewal date but still inside the type's grace (Life, Health)."""
+    from django.db.models import Q
+
+    return Q(**{f"{due_field}__lt": today}) & ~past_grace_q(today, due_field, type_prefix)

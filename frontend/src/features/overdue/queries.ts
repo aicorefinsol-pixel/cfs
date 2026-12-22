@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 
 import { ApiError } from "../../api/apiClient";
 import { employeesApi, overdueCasesApi } from "../../api/endpoints";
-import type { Employee, OverdueCase, OverdueCaseFilters, OverdueReasonInput, OverdueReviewInput, Paginated } from "../../api/types";
+import type { Employee, OverdueCase, OverdueCaseFilters, OverdueDecisionInput, OverdueReasonInput, OverdueReviewInput, Paginated } from "../../api/types";
 
 export const overdueKeys = {
   all: ["overdue-cases"] as const,
@@ -65,6 +65,15 @@ export function useSubmitOverdueReason(id: number) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: OverdueReasonInput) => overdueCasesApi.submit(id, input),
+    onSuccess: (updated) => afterChange(qc, updated),
+  });
+}
+
+/** Dec 2026: accept, reject or ask for clarification. */
+export function useDecideOverdueCase(id: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: OverdueDecisionInput) => overdueCasesApi.decide(id, input),
     onSuccess: (updated) => afterChange(qc, updated),
   });
 }

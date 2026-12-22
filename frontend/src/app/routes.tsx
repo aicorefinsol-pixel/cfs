@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { PERM } from "../api/types";
 import { AuditLogPage } from "../features/audit/AuditLogPage";
+import { LoginHistoryPage } from "../features/audit/LoginHistoryPage";
 import { CalendarPage } from "../features/calendar/CalendarPage";
 import { CommandCenterPage } from "../features/commandcenter/CommandCenterPage";
 import { OperationsMonitorPage } from "../features/operations/OperationsMonitorPage";
@@ -227,6 +228,7 @@ export function AppRoutes() {
         <Route path="admin/users" element={<ProtectedRoute perm={PERM.manageUsers}><UsersPage /></ProtectedRoute>} />
         <Route path="admin/verification-rules" element={<ProtectedRoute perm={PERM.manageVerificationRules}><VerificationRulesPage /></ProtectedRoute>} />
         <Route path="admin/audit" element={<ProtectedRoute perm={PERM.viewAuditLog}><AuditLogPage /></ProtectedRoute>} />
+        <Route path="admin/login-history" element={<ProtectedRoute perm={PERM.viewAuditLog}><LoginHistoryPage /></ProtectedRoute>} />
         {/* Portfolio Product Master: no permission guard on purpose - /me's permission list includes a Boss's inherited Admin grants; the page asks the server (access endpoint) and every API call is authorized there */}
         <Route path="admin/portfolio-products" element={<ProductsPage />} />
         {/* Insurance: InsuranceRoute sends to /403 unless /auth/me reports insurance_access === true

@@ -265,6 +265,7 @@ function PlanEditor({ plan }: { plan: KpiCfgPlanDetail }) {
       <PlanLineDialog open={editor === "line"} plan={plan} line={line} onClose={() => setEditor(null)} />
       <TargetHistoryDialog open={historyOpen} configuration={plan.configuration} kpi={historyOf} onClose={() => setHistoryOpen(false)} />
       <ComponentDialog open={editor === "component"} line={componentOf?.line ?? null} component={componentOf?.component ?? null}
+        planContext={plan.plan_context}
         onClose={() => setEditor(null)} />
       <DeductionRuleDialog open={editor === "deduction"} plan={plan} rule={deduction} onClose={() => setEditor(null)} />
       <ConfirmDialog open={removeOpen} title="Delete from this draft?" confirmLabel="Delete" color="error"

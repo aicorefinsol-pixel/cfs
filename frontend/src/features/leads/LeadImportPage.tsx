@@ -34,7 +34,7 @@ export function LeadImportPage() {
       <Box>
         <Typography variant="h2" component="h1">Import leads</Typography>
         <Typography color="text.secondary">
-          Upload a .csv or .xlsx file with the columns Name, Mobile and Source (optional: Email, City, Product, Campaign,
+          Upload a .csv or .xlsx file with the columns Name, Mobile, Organization Name and Source (optional: Email, City, Product, Campaign,
           Received, Remarks). Nothing is saved until you confirm; duplicates and rows with errors are never imported.
         </Typography>
       </Box>

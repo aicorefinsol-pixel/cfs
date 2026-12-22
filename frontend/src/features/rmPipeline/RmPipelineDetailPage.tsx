@@ -6,8 +6,7 @@ import { Link as RouterLink, useParams } from "react-router-dom";
 import { ApiError } from "../../api/apiClient";
 import { pipelineApi } from "../../api/endpoints";
 import { useAuth } from "../../app/AuthProvider";
-import { PERM, type PipelineDetail, type PipelineProduct, type PipelineProposal } from "../../api/types";
-import { formatBusinessDate } from "../../components/DateTimeText";
+import { PERM, type PipelineDetail, type PipelineKpiBlock, type PipelineMeeting, type PipelineScoreItem, type PipelineProduct, type PipelineProposal } from "../../api/types";
 import { ApiErrorAlert } from "../../components/ApiErrorAlert";
 import { DateTimeText } from "../../components/DateTimeText";
 import { ConvertLeadDialog } from "../clients/ConvertLeadDialog";
@@ -17,13 +16,13 @@ const RESPONSE_LABEL: Record<PipelineProposal["response"], string> = { PENDING: 
 const LEAD_OUTCOMES = [["CONNECTED_INTERESTED", "Connected - interested"], ["CONNECTED_NOT_INTERESTED", "Connected - not interested"], ["NO_ANSWER", "No answer"], ["BUSY_CALL_BACK", "Busy / call back"], ["WRONG_NUMBER", "Wrong number"], ["SWITCHED_OFF", "Switched off"]] as const;
 const LIFECYCLE_LABEL: Record<string, string> = { ACTIVE: "Active", NOT_INTERESTED_PENDING: "Pending closure", NOT_INTERESTED: "Not interested", CONVERTED: "Converted to client", WON: "Won", LOST: "Lost" };
 const LIFECYCLE_COLOR: Record<string, "success" | "warning" | "default" | "info"> = { ACTIVE: "info", NOT_INTERESTED_PENDING: "warning", NOT_INTERESTED: "default", CONVERTED: "success", WON: "success", LOST: "default" };
-const EVENT_LABEL: Record<string, string> = { GOAL_PLANNING: "Goal planning", INTERESTED: "Marked Interested", PROPOSED: "Product proposed", FOLLOWUP: "Follow-up set", CALL: "Call logged", CLOSURE_REQUESTED: "Not Interested requested", CLOSURE_REJECTED: "Not Interested rejected", NOT_INTERESTED: "Not interested", CONVERTED: "Converted to client" };
+const EVENT_LABEL: Record<string, string> = { GOAL_PLANNING: "Goal planning", MEETING_BOOKED: "Meeting planned", MEETING_HELD: "Meeting held", MEETING_NOT_HELD: "Meeting did not happen", MEETING_RESCHEDULED: "Meeting rescheduled", INTERESTED: "Marked Interested", PROPOSED: "Product proposed", FOLLOWUP: "Follow-up set", CALL: "Call logged", CLOSURE_REQUESTED: "Not Interested requested", CLOSURE_REJECTED: "Not Interested rejected", NOT_INTERESTED: "Not interested", CONVERTED: "Converted to client" };
 const fieldErr = (e: unknown, f: string) => (e instanceof ApiError ? e.fields?.[f]?.join(" ") : undefined);
 
 function useRefresh(id: number) {
   const qc = useQueryClient();
   return async () => {
-    await qc.invalidateQueries({ queryKey: ["rm-pipeline-detail", id] }); await qc.invalidateQueries({ queryKey: ["rm-pipeline"] });
+    await qc.invalidateQueries({ queryKey: ["rm-pipeline-detail", id] }); await qc.invalidateQueries({ queryKey: ["rm-pipeline-scoring", id] }); await qc.invalidateQueries({ queryKey: ["rm-pipeline"] });
     await qc.invalidateQueries({ queryKey: ["my-leads"] }); // Interested / outcomes change the Assigned list
   };
 }
@@ -133,43 +132,127 @@ function CloseClientDialog({ d, initial, onClose }: { d: PipelineDetail; initial
   );
 }
 
-function GoalForm({ d }: { d: PipelineDetail }) {
-  const refresh = useRefresh(d.id);
-  const empty = { goal_name: "", purpose: "", target_amount: "", target_date: "", horizon_years: "", preferences: "", note: "" };
-  const [f, setF] = useState(empty);
-  const set = (k: keyof typeof empty) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
-  const goal = useMutation({
-    mutationFn: () => pipelineApi.goalPlanning(d.id, { ...f, target_date: f.target_date || null }),
-    onSuccess: async () => { setF(empty); await refresh(); },
-  });
-  const err = (k: string) => ({ error: !!fieldErr(goal.error, k), helperText: fieldErr(goal.error, k) });
+const MEETING_STATUS: Record<string, string> = { SCHEDULED: "Planned", COMPLETED: "Held", CANCELLED: "Cancelled", NOT_HELD: "Did not happen (rescheduled)" };
+const toIso = (v: string) => (v ? new Date(v).toISOString() : "");
+
+/** 19 Dec 2026 - Meeting Follow-up: plan a meeting, mark it held, or - if it did not happen - give a new date.
+ *  An unsuccessful meeting is never shown as held; every earlier meeting stays in the history below. */
+const SCORE_STATUS_LABEL: Record<string, string> = { COUNTED: "Counted", NOT_COUNTED: "Not counted", NO_KPI_RULE: "No KPI rule", NOT_CONFIGURED: "No KPI configured", PLANNED: "Planned - no score" };
+const SCORE_STATUS_COLOR: Record<string, "success" | "default" | "warning"> = { COUNTED: "success", NOT_COUNTED: "default", NO_KPI_RULE: "warning", NOT_CONFIGURED: "warning", PLANNED: "default" };
+const num = (v: string | number | null | undefined) => (v === null || v === undefined || v === "" ? "-" : String(v));
+
+function KpiLine({ title, kpi, fallback }: { title: string; kpi: PipelineKpiBlock | null; fallback: string }) {
   return (
-    <Paper variant="outlined" sx={{ p: 2 }} aria-label="Finance goal">
-      <Stack spacing={1.5}>
-        <Typography variant="h3" component="h3">Finance goal</Typography>
-        <Typography variant="body2" color="text.secondary">Goal Planning is an activity. It is not a product and never counts as revenue.</Typography>
-        {d.goal_planning.map((g, i) => (
-          <Typography key={i} variant="body2">
-            <DateTimeText value={g.at} /> {[g.goal_name, g.purpose, g.target_amount ? `target ₹${Number(g.target_amount).toLocaleString("en-IN")}` : "", g.target_date ? `by ${formatBusinessDate(g.target_date)}` : "", g.horizon_years ? `${g.horizon_years} yr horizon` : "", g.preferences ? `preferences: ${g.preferences}` : "", g.note].filter(Boolean).join(" · ")}
-          </Typography>
-        ))}
-        <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" } }}>
-          <TextField size="small" label="Goal name" value={f.goal_name} onChange={set("goal_name")} {...err("goal_name")} />
-          <TextField size="small" label="Purpose" value={f.purpose} onChange={set("purpose")} {...err("purpose")} />
-          <TextField size="small" label="Target amount (₹)" value={f.target_amount} onChange={set("target_amount")} slotProps={{ htmlInput: { inputMode: "decimal" } }} {...err("target_amount")} />
-          <TextField size="small" type="date" label="Target date" value={f.target_date} onChange={set("target_date")} slotProps={{ inputLabel: { shrink: true } }} {...err("target_date")} />
-          <TextField size="small" label="Horizon (years)" value={f.horizon_years} onChange={set("horizon_years")} slotProps={{ htmlInput: { inputMode: "decimal" } }} {...err("horizon_years")} />
-          <TextField size="small" label="Preferences" value={f.preferences} onChange={set("preferences")} {...err("preferences")} />
-        </Box>
-        <TextField size="small" multiline label="Goal planning note" value={f.note} onChange={set("note")} />
-        <ApiErrorAlert error={goal.error} />
-        <Box><Button size="small" variant="outlined" disabled={goal.isPending || !Object.values(f).some((v) => v.trim())} onClick={() => goal.mutate()}>Record Goal Planning</Button></Box>
+    <Typography variant="body2">
+      <strong>{title}</strong> - {kpi
+        ? <>{kpi.label ?? kpi.metric_code}: weight {num(kpi.weight)}, target {num(kpi.target)}, achieved {num(kpi.actual)}, score {num(kpi.score_pct)}%, points earned {num(kpi.points)}{kpi.status_reason ? ` (${kpi.status_reason})` : ""}</>
+        : fallback}
+    </Typography>
+  );
+}
+
+function ScoringPanel({ id }: { id: number }) {
+  const q = useQuery({ queryKey: ["rm-pipeline-scoring", id], queryFn: () => pipelineApi.scoring(id), enabled: id > 0 });
+  if (q.isError) return null;
+  const s = q.data;
+  if (!s) return null;
+  const rows = (items: PipelineScoreItem[], noun: string) => (items.length ? items.map((i) => {
+    const st = i.score_status ?? i.status ?? "";
+    return (
+      <Stack key={`${noun}${i.id}`} direction="row" spacing={1} alignItems="center">
+        <Chip size="small" label={SCORE_STATUS_LABEL[st] ?? st} color={SCORE_STATUS_COLOR[st] ?? "default"} />
+        <Typography variant="body2">{noun} #{i.id}{i.product ? ` (${i.product})` : ""} - {i.reason}</Typography>
+      </Stack>
+    );
+  }) : <Typography variant="body2" color="text.secondary">No {noun.toLowerCase()} yet.</Typography>);
+  return (
+    <Paper variant="outlined" sx={{ p: 2 }} aria-label="Performance score">
+      <Stack spacing={1}>
+        <Typography variant="h3" component="h2">Performance score</Typography>
+        <Alert severity="info">{s.note || "Live preview, not your official KRA score."}</Alert>
+        {!s.plan_resolved && <Alert severity="warning">{s.plan?.reason || "No KRA plan resolves for you this month, so no points can be shown."}</Alert>}
+        <KpiLine title="Log a Call" kpi={s.calls.kpi} fallback="Outbound calls (R08) is not in your plan." />
+        {rows(s.calls.items, "Call")}
+        <KpiLine title="Meeting Follow-up" kpi={s.meetings.kpi} fallback="Meetings (R11) is not in your plan." />
+        {rows(s.meetings.items, "Meeting")}
+        <Typography variant="body2"><strong>Product Proposal</strong> - {s.proposals.reason}</Typography>
+        {rows(s.proposals.items, "Proposal")}
       </Stack>
     </Paper>
   );
 }
 
-/** One pipeline parent: Goal Planning (an activity), one proposal per product, outcomes and calls. */
+function MeetingFollowup({ d }: { d: PipelineDetail }) {
+  const refresh = useRefresh(d.id);
+  const open = d.stage === "OPEN";
+  const planned = (d.meetings ?? []).find((m) => m.status === "SCHEDULED");
+  const [start, setStart] = useState(""); const [end, setEnd] = useState(""); const [purpose, setPurpose] = useState("");
+  const [mode, setMode] = useState("IN_PERSON"); const [reason, setReason] = useState("");
+  const [missing, setMissing] = useState(false);
+  const book = useMutation({
+    mutationFn: () => pipelineApi.bookMeeting(d.id, { starts_at: toIso(start), ends_at: toIso(end), purpose, mode }),
+    onSuccess: async () => { setStart(""); setEnd(""); setPurpose(""); await refresh(); },
+  });
+  const held = useMutation({ mutationFn: (m: PipelineMeeting) => pipelineApi.meetingHeld(d.id, m.id, m.version), onSuccess: refresh });
+  const notHeld = useMutation({
+    mutationFn: (m: PipelineMeeting) => pipelineApi.meetingNotHeld(d.id, m.id, { version: m.version, reason, starts_at: toIso(start), ends_at: toIso(end) }),
+    onSuccess: async () => { setStart(""); setEnd(""); setReason(""); setMissing(false); await refresh(); },
+  });
+  const started = !!planned && new Date(planned.starts_at).getTime() <= Date.now();
+  const dates = (
+    <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" } }}>
+      <TextField size="small" type="datetime-local" label={planned ? "New meeting start" : "Meeting date and time"} value={start} onChange={(e) => setStart(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} error={!!fieldErr(planned ? notHeld.error : book.error, "starts_at")} helperText={fieldErr(planned ? notHeld.error : book.error, "starts_at")} />
+      <TextField size="small" type="datetime-local" label="Ends" value={end} onChange={(e) => setEnd(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} error={!!fieldErr(planned ? notHeld.error : book.error, "ends_at")} helperText={fieldErr(planned ? notHeld.error : book.error, "ends_at")} />
+    </Box>
+  );
+  return (
+    <Paper variant="outlined" sx={{ p: 2 }} aria-label="Meeting follow-up">
+      <Stack spacing={1.5}>
+        <Typography variant="h3" component="h3">Meeting Follow-up</Typography>
+        <Typography variant="body2" color="text.secondary">A planned meeting sets this item's follow-up date. A meeting that did not happen is never marked held: give the new date and the earlier one stays in the history. Planning, rescheduling or marking a meeting held earns no score by itself; a meeting counts for the KPI only when it is logged as a client activity.</Typography>
+        {open && !planned && (
+          <Stack spacing={1.5}>
+            {dates}
+            <TextField size="small" required label="Purpose" value={purpose} onChange={(e) => setPurpose(e.target.value)} error={!!fieldErr(book.error, "purpose")} helperText={fieldErr(book.error, "purpose")} />
+            <TextField select size="small" label="Mode" value={mode} onChange={(e) => setMode(e.target.value)}>
+              <MenuItem value="IN_PERSON">In person</MenuItem><MenuItem value="VIDEO">Video</MenuItem><MenuItem value="TELEPHONIC">Telephonic</MenuItem>
+            </TextField>
+            <ApiErrorAlert error={book.error} />
+            <Box><Button size="small" variant="contained" disabled={!start || !end || !purpose.trim() || book.isPending} onClick={() => book.mutate()}>Plan meeting</Button></Box>
+          </Stack>
+        )}
+        {open && planned && (
+          <Stack spacing={1.5}>
+            <Typography variant="body2">Planned: <DateTimeText value={planned.starts_at} /> · {planned.purpose}</Typography>
+            {!started && <Typography variant="caption" color="text.secondary">Held or Did not happen can be recorded once the meeting time has passed.</Typography>}
+            {started && (
+              <Stack spacing={1.5}>
+                <Box><Button size="small" variant="contained" disabled={held.isPending} onClick={() => held.mutate(planned)}>Meeting held</Button></Box>
+                <ApiErrorAlert error={held.error} />
+                <Typography variant="subtitle2">Meeting did not happen? Set a new date</Typography>
+                {dates}
+                <TextField size="small" required multiline label="Reason it did not happen" value={reason} onChange={(e) => setReason(e.target.value)} error={missing && !reason.trim()} helperText={fieldErr(notHeld.error, "reason")} />
+                <ApiErrorAlert error={notHeld.error} />
+                <Box><Button size="small" variant="outlined" color="warning" disabled={notHeld.isPending}
+                  onClick={() => { if (!reason.trim() || !start || !end) { setMissing(true); return; } notHeld.mutate(planned); }}>Reschedule</Button></Box>
+              </Stack>
+            )}
+          </Stack>
+        )}
+        {!!(d.meetings ?? []).length && (
+          <Box>
+            <Typography variant="subtitle2">Meeting history</Typography>
+            {(d.meetings ?? []).map((m) => (
+              <Typography key={m.id} variant="body2"><DateTimeText value={m.starts_at} /> · {MEETING_STATUS[m.status] ?? m.status}{m.reason ? ` — ${m.reason}` : ""}{m.rescheduled_from ? " (rescheduled)" : ""}</Typography>
+            ))}
+          </Box>
+        )}
+      </Stack>
+    </Paper>
+  );
+}
+
+/** One pipeline parent: Log a Call, Meeting Follow-up, then one proposal per product, outcomes and history. */
 export function RmPipelineDetailPage() {
   const { hasPerm } = useAuth();
   const id = Number(useParams().id);
@@ -205,7 +288,11 @@ export function RmPipelineDetailPage() {
       {converting && d.lead_id != null && <ConvertLeadDialog leadId={d.lead_id} onClose={() => { setConverting(false); void refresh(); }} />}
       {notInterested && <NotInterestedDialog d={d} onClose={() => setNotInterested(false)} />}
       {closing && <CloseClientDialog d={d} initial={closing} onClose={() => setClosing(null)} />}
-      {open && <GoalForm d={d} />}
+      {open && <LogCall d={d} />}
+      <Typography variant="h3" component="h2">Call history</Typography>
+      {!d.calls.length && <Typography variant="body2">No calls yet.</Typography>}
+      {d.calls.map((c) => <Typography key={`${c.source}${c.id}`} variant="body2"><DateTimeText value={c.at} /> · {c.outcome}</Typography>)}
+      <MeetingFollowup d={d} />
       <Typography variant="h3" component="h2">Product proposals</Typography>
       {!d.proposals.length && <Alert severity="info">No product proposed yet.</Alert>}
       {d.proposals.map((p) => <ProposalCard key={p.id} p={p} pipelineId={d.id} />)}
@@ -221,10 +308,7 @@ export function RmPipelineDetailPage() {
           </Stack>
         </Paper>
       )}
-      {open && <LogCall d={d} />}
-      <Typography variant="h3" component="h2">Call history</Typography>
-      {!d.calls.length && <Typography variant="body2">No calls yet.</Typography>}
-      {d.calls.map((c) => <Typography key={`${c.source}${c.id}`} variant="body2"><DateTimeText value={c.at} /> · {c.outcome}</Typography>)}
+      <ScoringPanel id={d.id} />
       <Typography variant="h3" component="h2">Timeline</Typography>
       {!d.events.length && <Typography variant="body2">Nothing recorded yet.</Typography>}
       {[...d.events].map((e, i) => <Typography key={i} variant="body2"><DateTimeText value={e.at} /> · {EVENT_LABEL[e.kind] ?? e.kind.toLowerCase().replace(/_/g, " ")}{e.note ? ` — ${e.note}` : ""}</Typography>)}
