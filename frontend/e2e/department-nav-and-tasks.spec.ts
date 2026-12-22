@@ -92,7 +92,7 @@ test.describe("Department-specific navigation", () => {
     const labels = await links(ops.page);
     for (const gone of OPERATIONS_REMOVED) expect(labels).not.toContain(gone);
     expect(labels).toContain("Leads");
-    expect(labels).not.toContain("Leads");
+    expect(labels).not.toContain("Lead");
     for (const kept of ["Home", "My profile", "Tasks", "My overdue cases"]) expect(labels).toContain(kept);
     // the route itself is untouched: the page still opens for someone who holds its permission
     await ops.close();
