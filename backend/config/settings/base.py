@@ -93,7 +93,9 @@ TEMPLATES = [
 ]
 
 DATABASES = {"default": env.db("DATABASE_URL")}
-DATABASES["default"]["CONN_MAX_AGE"] = 60
+# The HTTP application is served through ASGI/Daphne. Django recommends disabling
+# persistent connections for ASGI so idle per-thread connections do not accumulate.
+DATABASES["default"]["CONN_MAX_AGE"] = 0
 # Services open their own transactions so each change and its audit row commit together.
 DATABASES["default"]["ATOMIC_REQUESTS"] = False
 
