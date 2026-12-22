@@ -12,12 +12,8 @@ def test_admin_can_filter_by_rm_without_gaining_assignment_permission(
 ):
     first = make_lead(name="Assigned to Ravi", phone="9000000701")
     second = make_lead(name="Assigned to Rina", phone="9000000702")
-    services.assign_lead(
-        actor=dm, lead_id=first["id"], rm_id=rm_emp.pk, version=1
-    )
-    services.assign_lead(
-        actor=dm, lead_id=second["id"], rm_id=rm2_emp.pk, version=1
-    )
+    services.assign_lead(actor=dm, lead_id=first["id"], rm_id=rm_emp.pk, version=1)
+    services.assign_lead(actor=dm, lead_id=second["id"], rm_id=rm2_emp.pk, version=1)
 
     options = admin_client.get("/api/v1/leads/assignable-rms/")
     assert options.status_code == 200, options.content
