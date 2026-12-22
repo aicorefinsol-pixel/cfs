@@ -6,6 +6,7 @@ from . import rm_views as r
 urlpatterns = [
     path("leads/", m.LeadListCreateView.as_view(), name="lead-list"),
     path("leads/sources/", m.LeadSourceChoicesView.as_view(), name="lead-sources"),
+    path("leads/insurance-types/", m.LeadInsuranceTypeChoicesView.as_view(), name="lead-insurance-types"),
     path("leads/assignable-rms/", m.AssignableRmListView.as_view(), name="lead-assignable-rms"),
     path("leads/import/preview/", m.LeadImportPreviewView.as_view(), name="lead-import-preview"),
     path("leads/import/commit/", m.LeadImportCommitView.as_view(), name="lead-import-commit"),
