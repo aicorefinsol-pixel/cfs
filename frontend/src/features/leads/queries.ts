@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { leadClosureApi, leadsApi, myLeadsApi } from "../../api/endpoints";
-import type { CallLogInput, CallVoidInput, ClosureDecisionInput, ClosureRequestInput, InsuranceOption, LeadCreateInput, LeadDetail, LeadFilters, LeadUpdateInput } from "../../api/types";
+import type { CallLogInput, CallVoidInput, ClosureDecisionInput, ClosureRequestInput, LeadCreateInput, LeadDetail, LeadFilters, LeadUpdateInput } from "../../api/types";
 
 export const leadKeys = {
   all: ["leads"] as const,

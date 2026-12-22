@@ -10,8 +10,8 @@ from django.utils import timezone
 
 from apps.audit import services as audit
 from apps.core.masking import mask_email, mask_mobile
-from apps.org.models import Employee
 from apps.insurance.models import InsuranceOption, OptionKind
+from apps.org.models import Employee
 
 from . import actions, internal, perms
 from .errors import (
@@ -149,22 +149,32 @@ def _insurance_type_fields(type_id, details="", *, allow_inactive_id=None):
     if type_id in (None, ""):
         if details:
             raise FieldValidationError(
-                fields={"insurance_type_details": ["Choose an insurance type before entering custom details."]}
+                fields={
+                    "insurance_type_details": [
+                        "Choose an insurance type before entering custom details."
+                    ]
+                }
             )
         return None, ""
     try:
         option_id = int(type_id)
     except (TypeError, ValueError):
-        raise FieldValidationError(fields={"insurance_type": ["Choose a valid insurance type."]}) from None
+        raise FieldValidationError(
+            fields={"insurance_type": ["Choose a valid insurance type."]}
+        ) from None
     option = InsuranceOption.objects.filter(
         pk=option_id, kind=OptionKind.INSURANCE_TYPE
     ).first()
     if option is None or (not option.is_active and option.pk != allow_inactive_id):
         raise FieldValidationError(fields={"insurance_type": ["Choose an active insurance type."]})
     if len(details) > 200:
-        raise FieldValidationError(fields={"insurance_type_details": ["At most 200 characters."]})
+        raise FieldValidationError(
+            fields={"insurance_type_details": ["At most 200 characters."]}
+        )
     if option.requires_details and not details:
-        raise FieldValidationError(fields={"insurance_type_details": ["Enter the custom insurance type."]})
+        raise FieldValidationError(
+            fields={"insurance_type_details": ["Enter the custom insurance type."]}
+        )
     return option.pk, details if option.requires_details else ""
 
 
