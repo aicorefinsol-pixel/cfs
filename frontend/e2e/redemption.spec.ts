@@ -32,7 +32,7 @@ let REFERENCE = ""; // "UTR E2E-<request number>": unique per run, set in scenar
 const AMOUNT = "100000";
 const EXECUTED = "40000";
 const EVIDENCE = "E2E call note 1";
-let officialAumBefore = ""; // the current AUM row; a Nothing Changes review must leave it unchanged
+let officialAumBefore: string[] = []; // AUM row cells; a Nothing Changes review must leave them unchanged
 
 test.describe.configure({ mode: "serial" });
 
@@ -50,6 +50,11 @@ const rupees = (n: number) => new Intl.NumberFormat("en-IN", { style: "currency"
 const redemptions = (n: number) => `${n} verified redemption${n === 1 ? "" : "s"}`;
 /** A reference matched exactly: "UTR E2E-1" must not also match "UTR E2E-12". */
 const exactRef = (reference: string) => new RegExp(`${reference}(?!\\d)`);
+
+async function expectAumUnchanged(page: Page) {
+  const aumRow = page.getByRole("table", { name: "Portfolio values" }).getByRole("row", { name: /AUM/ });
+  await expect(aumRow.getByRole("cell")).toHaveText(officialAumBefore);
+}
 
 /** The client's verified redemption outflows over EXACTLY the window the review's Client Context panel
  * counts by default: its last 12 months, from `monthsBack(istToday(), 12)` to `istToday()`, both days
@@ -245,7 +250,7 @@ test("C. the RM declares the item in a portfolio review; the Admin's approval co
     await page.getByRole("tab", { name: /Portfolio/ }).click();
     // The redemption is a recorded outflow, not an automatic portfolio-value deduction.
     const aumRow = page.getByRole("table", { name: "Portfolio values" }).getByRole("row", { name: /AUM/ });
-    officialAumBefore = await aumRow.innerText();
+    officialAumBefore = await aumRow.getByRole("cell").allInnerTexts();
     const earlier = await journeyOpenReview(page, clientId);
     if (earlier === null) {
       // The IST business-date boundary: at 00:30 IST the browser's UTC date is still the previous day.
@@ -352,8 +357,7 @@ test("C. the RM declares the item in a portfolio review; the Admin's approval co
     await expect(chip(page, /^Resolved$/)).toBeVisible();
     await page.goto(`/clients/${clientId}`);
     await page.getByRole("tab", { name: /Portfolio/ }).click();
-    await expect(page.getByRole("table", { name: "Portfolio values" }).getByRole("row", { name: /AUM/ }))
-      .toContainText(officialAumBefore.trim());
+    await expectAumUnchanged(page);
   });
 });
 
@@ -380,8 +384,7 @@ test("D. a void after coverage opens a correction and leaves the approved review
     await expect(outflows).toContainText("Coverage: Recorded for the whole period");
     await page.goto(`/clients/${clientId}`);
     await page.getByRole("tab", { name: /Portfolio/ }).click();
-    await expect(page.getByRole("table", { name: "Portfolio values" }).getByRole("row", { name: /AUM/ }))
-      .toContainText(officialAumBefore.trim());
+    await expectAumUnchanged(page);
     // the original update stays resolved with its covered item; a separate correction is open
     await page.goto(`/portfolio-updates/${obligationId}`);
     await expect(chip(page, /^Resolved$/)).toBeVisible();
