@@ -5,6 +5,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from ..models import ClientResponse, RenewalCaseStatus, RenewalFollowUpStatus
+from .. import renewal_dates
 from ..renewal_services import MANUAL_OUTCOMES, OPEN, can_work
 from .serializers import _partial, _person, type_display
 
@@ -63,7 +64,7 @@ class RenewalCaseSerializer(serializers.Serializer):
     status = serializers.CharField(help_text=_STATUS_HELP)
     status_label = serializers.CharField(source="get_status_display")
     is_open = serializers.SerializerMethodField()
-    is_overdue = serializers.SerializerMethodField(help_text="Open and past the expiry date")
+    is_overdue = serializers.SerializerMethodField(help_text="Open and beyond the insurance type grace period after the renewal date")
     overdue_at = serializers.DateTimeField(allow_null=True)
     days_to_expiry = serializers.SerializerMethodField()
     assigned_to = RenewalEmployeeRefSerializer(allow_null=True)
@@ -94,7 +95,9 @@ class RenewalCaseSerializer(serializers.Serializer):
         return obj.status in OPEN
 
     def get_is_overdue(self, obj) -> bool:
-        return obj.status in OPEN and obj.due_date < self._today()
+        return obj.status in OPEN and renewal_dates.is_past_grace(
+            obj.due_date, obj.policy.insurance_type, self._today()
+        )
 
     def get_days_to_expiry(self, obj) -> int:
         return (obj.due_date - self._today()).days
