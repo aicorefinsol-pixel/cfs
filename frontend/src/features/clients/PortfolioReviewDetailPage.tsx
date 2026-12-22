@@ -18,7 +18,7 @@ import { ClientContextPanel } from "./ClientContextPanel";
 import { ClientHistoryContext } from "./ClientHistoryContext";
 import { clientsApi } from "../../api/endpoints";
 import type {
-  MetricState, PortfolioMetric, PortfolioReviewDetail, PortfolioRow, ProposalLine, ProposalLineInput, ReviewDecision, ReviewStatus,
+  MetricState, PortfolioMetric, PortfolioReviewDetail, PortfolioRow, ProposalLineInput, ProposalLine, ReviewDecision, ReviewRevision, ReviewStatus,
 } from "../../api/types";
 import { istToday } from "../../app/businessDate";
 import { ApiErrorAlert } from "../../components/ApiErrorAlert";
@@ -54,8 +54,90 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
     <Typography variant="overline" color="text.secondary" component="h2">{title}</Typography>{children}</CardContent></Card>;
 }
 
-// --- the proposer's draft ------------------------------------------------------------------------
+// --- the proposer's draft (19 Dec 2026: Date - As of, Reason, Attachment; no official values) -------
 
+/** True for a review served by the Summary workflow: its rounds carry the `summary` key (null until submitted).
+ * Only these reviews show the AUM metric as "Lumpsum"; Portfolio Changes, Redemption and older reviews keep "AUM". */
+export const isSummaryFlow = (review: Pick<PortfolioReviewDetail, "revisions">) => review.revisions.some((x) => "summary" in x);
+
+/** The metric label shown to people. In the Summary workflow the AUM metric is called "Lumpsum" (display only; the code,
+ * the API field names and the data are unchanged). */
+export const metricName = (metric: string, fallback?: string, lumpsum = false) =>
+  (metric === "AUM" && lumpsum ? "Lumpsum" : fallback ?? metric);
+
+function DraftEditor({ review }: { review: PortfolioReviewDetail }) {
+  const qc = useQueryClient();
+  const draft = review.revisions.find((r) => r.status === "DRAFT");
+  const [noChange, setNoChange] = useState(!!draft?.confirms_no_change);
+  const [asOf, setAsOf] = useState(istToday());
+  const [reason, setReason] = useState(draft?.notes ?? "");
+  const [file, setFile] = useState<File | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [touched, setTouched] = useState(false);
+  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ["portfolio-review", review.id] }),
+    qc.invalidateQueries({ queryKey: portfolioKeys.reviewItems(review.id) })]);
+  const submit = useMutation({
+    mutationFn: () => clientsApi.submitSummary(review.id, { version: review.version, as_of_date: asOf, reason: reason.trim(), nothing_changes: noChange, attachment: file }),
+    onSuccess: async () => { setConfirming(false); await qc.invalidateQueries({ queryKey: ["client", review.client] }); },
+    onSettled: refresh,
+  });
+  const error = submit.error;
+  const fieldErr = (f: string) => (error instanceof ApiError ? error.fields?.[f]?.join(" ") : undefined);
+  const missing = {
+    as_of_date: !asOf ? "Select the date this information is as of." : asOf > istToday() ? "The date cannot be in the future." : "",
+    reason: !reason.trim() ? (noChange ? "Give the reason nothing changes." : "Give the reason.") : "",
+    attachment: !file ? "Attach the supporting document." : "",
+  };
+  const incomplete = Object.values(missing).some(Boolean);
+  const shown = (f: keyof typeof missing) => (touched ? missing[f] : "") || fieldErr(f);
+  return (
+    <Section title="Proposed Changes">
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+        Give the date, the reason and the supporting document. You do not select or enter any value here: the Admin reviews your
+        submission, and Operations updates the portfolio after the Admin accepts it.
+      </Typography>
+      <Stack spacing={1.5}>
+        <FormControlLabel control={<Checkbox checked={noChange} onChange={(e) => setNoChange(e.target.checked)} />}
+          label="Nothing changes — I confirm the client's portfolio stays as it is" />
+        <TextField size="small" required type="date" label="Date – As of" value={asOf} onChange={(e) => setAsOf(e.target.value)}
+          slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: istToday() } }}
+          error={!!shown("as_of_date")} helperText={shown("as_of_date")} sx={{ maxWidth: 260 }} />
+        <TextField size="small" required multiline minRows={2} label={noChange ? "Reason for Nothing Changes" : "Reason"} value={reason}
+          onChange={(e) => setReason(e.target.value)} error={!!shown("reason")} helperText={shown("reason")} />
+        <Box>
+          <Button component="label" variant="outlined" size="small">
+            {file ? "Change attachment" : "Attach document"}
+            <input hidden type="file" aria-label="Attachment" accept=".pdf,.png,.jpg,.jpeg,.xlsx,.xls,.csv,.docx,.doc"
+              onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+          </Button>
+          <Typography variant="body2" component="span" sx={{ ml: 1 }}>{file ? file.name : "No file chosen"}</Typography>
+          {shown("attachment") && <Typography variant="caption" color="error" display="block">{shown("attachment")}</Typography>}
+          <Typography variant="caption" color="text.secondary" display="block">PDF, image, Excel, CSV or Word; up to 10 MB. Attachment is mandatory.</Typography>
+        </Box>
+        {error instanceof ApiError && !["as_of_date", "reason", "attachment"].some((f) => fieldErr(f)) && <ApiErrorAlert error={error} />}
+        <Stack direction="row" spacing={1}>
+          <Button variant="contained" disabled={submit.isPending}
+            onClick={() => { setTouched(true); if (!incomplete) setConfirming(true); }}>Submit to the Admin…</Button>
+        </Stack>
+      </Stack>
+      <Dialog open={confirming} onClose={() => setConfirming(false)} fullWidth maxWidth="sm" aria-labelledby="submit-proposal-title">
+        <DialogTitle id="submit-proposal-title">Submit this proposal?</DialogTitle>
+        <DialogContent>
+          <Typography>{noChange ? "Nothing changes." : "A change to the portfolio is proposed."}</Typography>
+          <Typography variant="body2">As of {asOf}. Reason: {reason.trim()}. Attachment: {file?.name}.</Typography>
+          <Typography variant="caption" color="text.secondary">Once submitted, this round can no longer be changed; if the Admin returns it you correct it as a new round.</Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirming(false)}>Cancel</Button>
+          <Button variant="contained" disabled={submit.isPending} onClick={() => submit.mutate()}>Submit</Button>
+        </DialogActions>
+      </Dialog>
+    </Section>
+  );
+}
+
+// --- the earlier per-metric draft editor, restored verbatim (21 Dec 2026): reviews that do not use the Summary workflow
+// (older API payloads without a per-round `summary` key) keep it, with the original "AUM" terminology.
 interface EditLine { on: boolean; state: MetricState; amount: string; frequency: string; as_of_date: string; reason: string; evidence: string }
 
 function initialLines(official: PortfolioRow[], lines: ProposalLine[]): Record<string, EditLine> {
@@ -81,7 +163,7 @@ function toInput(metric: PortfolioMetric, l: EditLine): ProposalLineInput {
   };
 }
 
-function DraftEditor({ review }: { review: PortfolioReviewDetail }) {
+function LegacyDraftEditor({ review }: { review: PortfolioReviewDetail }) {
   const qc = useQueryClient();
   const draft = review.revisions.find((r) => r.status === "DRAFT");
   const [lines, setLines] = useState(() => initialLines(review.official, draft?.lines ?? []));
@@ -191,6 +273,21 @@ function DraftEditor({ review }: { review: PortfolioReviewDetail }) {
   );
 }
 
+function SummaryBlock({ reviewId, summary }: { reviewId: number; summary: NonNullable<ReviewRevision["summary"]> }) {
+  return (
+    <Box>
+      <Chip size="small" color={summary.nothing_changes ? "default" : "primary"} label={summary.nothing_changes ? "Nothing changes" : "Proposed change"} sx={{ mb: 1 }} />
+      <Typography variant="body2">As of {summary.as_of_date}</Typography>
+      <Typography variant="body2">Reason: {summary.reason}</Typography>
+      <Typography variant="body2">
+        Attachment: <a href={clientsApi.summaryAttachmentUrl(reviewId, summary.id)} download>{summary.attachment_name}</a>
+      </Typography>
+      {summary.ops_task_id != null && <Typography variant="body2">Operations task #{summary.ops_task_id} was created after the Admin accepted this.</Typography>}
+      {summary.ops_task_note && <Alert severity="warning" sx={{ mt: 1 }}>{summary.ops_task_note}</Alert>}
+    </Box>
+  );
+}
+
 // --- Admin decisions -----------------------------------------------------------------
 
 type Pending = "return" | "accept" | null;
@@ -205,7 +302,7 @@ function DecisionDialog({ review, kind, onClose }: { review: PortfolioReviewDeta
         const suggestions = Object.fromEntries(Object.entries(fieldComments).filter(([, c]) => c.trim()));
         return clientsApi.returnReview(review.id, { version: review.version, reason: text, field_comments: suggestions });
       }
-      return clientsApi.decideReview(review.id, review.version, "APPROVED", text);
+      return clientsApi.decideReview(review.id, review.version, "APPROVED", text.trim() || "Accepted");
     },
     onSuccess: () => onClose(),
     onSettled: async () => {
@@ -219,25 +316,29 @@ function DecisionDialog({ review, kind, onClose }: { review: PortfolioReviewDeta
   const label = { return: "Reason for returning", accept: "Reason for accepting" }[kind];
   const isReturn = kind === "return";
   const submittedRounds = review.revisions.filter((x) => x.status === "SUBMITTED");
+  const isSummary = !!submittedRounds.slice(-1)[0]?.summary;
   const metrics = (submittedRounds.slice(-1)[0]?.lines ?? []).map((l) => l.metric);
-  const hasSuggestion = Object.values(fieldComments).some((c) => c.trim());
+  // A summary submission has no metric lines: the reason for returning IS the correction request.
+  const hasSuggestion = isSummary || Object.values(fieldComments).some((c) => c.trim());
+  const reasonRequired = isReturn || !isSummary;
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm" aria-labelledby="review-decision-title">
       <DialogTitle id="review-decision-title">{title}</DialogTitle>
       <DialogContent><Stack spacing={2} sx={{ pt: 1 }}>
-        {kind === "accept" && <Alert severity="info">Accepting applies every proposed change to the official portfolio at once.</Alert>}
-        <TextField label={label} required value={text} onChange={(e) => setText(e.target.value)} multiline minRows={2} />
-        {isReturn && <Typography variant="body2">Suggest a correction for each metric that needs changing; leave the others empty.</Typography>}
-        {isReturn && metrics.map((m) => (
-          <TextField key={m} size="small" label={`Suggested correction for ${m}`} value={fieldComments[m] ?? ""}
+        {kind === "accept" && !isSummary && <Alert severity="info">Accepting applies every proposed change to the official portfolio at once.</Alert>}
+        {kind === "accept" && isSummary && <Alert severity="info">Accepting completes this review. If it proposes a change, a task is created for Operations; nothing is created for Nothing Changes.</Alert>}
+        <TextField label={isSummary && !isReturn ? "Remarks (optional)" : label} required={reasonRequired} value={text} onChange={(e) => setText(e.target.value)} multiline minRows={2} />
+        {isReturn && !isSummary && <Typography variant="body2">Suggest a correction for each metric that needs changing; leave the others empty.</Typography>}
+        {isReturn && !isSummary && metrics.map((m) => (
+          <TextField key={m} size="small" label={`Suggested correction for ${metricName(m, undefined, isSummaryFlow(review))}`} value={fieldComments[m] ?? ""}
             onChange={(e) => setFieldComments({ ...fieldComments, [m]: e.target.value })} />
         ))}
-        {isReturn && !hasSuggestion && <Typography variant="caption" color="text.secondary">At least one metric needs a suggested correction.</Typography>}
+        {isReturn && !isSummary && !hasSuggestion && <Typography variant="caption" color="text.secondary">At least one metric needs a suggested correction.</Typography>}
         <ApiErrorAlert error={run.error} />
       </Stack></DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Cancel</Button>
-        <Button variant="contained" disabled={run.isPending || !text.trim() || (isReturn && !hasSuggestion)}
+        <Button variant="contained" disabled={run.isPending || (reasonRequired && !text.trim()) || (isReturn && !hasSuggestion)}
           onClick={() => run.mutate()}>{{ return: "Return for changes", accept: "Accept" }[kind]}</Button>
       </DialogActions>
     </Dialog>
@@ -255,7 +356,7 @@ function ComparisonTable({ review, lines, caption }: { review: PortfolioReviewDe
         const now = official[l.metric];
         return (
           <TableRow key={l.metric}>
-            <TableCell>{now?.label ?? l.metric}</TableCell>
+            <TableCell>{metricName(l.metric, now?.label, isSummaryFlow(review))}</TableCell>
             <TableCell>{valueText(l.old_state, l.old_amount, l.old_source_amount, l.old_source_frequency)}</TableCell>
             <TableCell>{now?.recorded ? valueText(now.state, now.amount, now.entered_amount, now.entered_frequency) : "Not recorded"}</TableCell>
             <TableCell><strong>{valueText(l.new_state, l.new_amount, l.new_source_amount, l.new_source_frequency)}</strong> <Typography variant="caption" component="span">as of {l.new_as_of_date}</Typography></TableCell>
@@ -312,15 +413,17 @@ function LegacyPortfolioReviewDetailPage() {
             : lastReturn.recommendation && <div><strong>To correct:</strong> {lastReturn.recommendation}</div>}
         </Alert>
       )}
-      {r.status === "APPROVED" && <Alert severity="success">Accepted{r.decision_remarks && `: ${r.decision_remarks}`}. The official portfolio was updated.</Alert>}
+      {r.status === "APPROVED" && <Alert severity="success">Accepted{r.decision_remarks && `: ${r.decision_remarks}`}. {latest?.summary ? "The review is complete." : "The official portfolio was updated."}</Alert>}
       {r.status === "REJECTED" && <Alert severity="info">Rejected (earlier workflow): {r.decision_remarks}. Nothing was changed.</Alert>}
 
       {latest && (
         <Section title="Submitted proposal">
           {latest.number > 1 && <Chip size="small" color="info" label={`Resubmission — round ${latest.number}`} sx={{ mb: 1 }} />}
-          {latest.confirms_no_change && latest.lines.length === 0
-            ? <Typography variant="body2">No value changes: the proposer confirmed the official values.</Typography>
-            : <ComparisonTable review={r} lines={latest.lines} caption="Proposed changes" />}
+          {latest.summary
+            ? <SummaryBlock reviewId={r.id} summary={latest.summary} />
+            : latest.confirms_no_change && latest.lines.length === 0
+              ? <Typography variant="body2">No value changes: the proposer confirmed the official values.</Typography>
+              : <ComparisonTable review={r} lines={latest.lines} caption="Proposed changes" />}
           {latest.notes && <Typography variant="body2" sx={{ mt: 1 }}>Notes: {latest.notes}</Typography>}
         </Section>
       )}
@@ -328,13 +431,13 @@ function LegacyPortfolioReviewDetailPage() {
         <Alert severity="info">A review submitted before the proposal workflow: it proposes no value changes.</Alert>
       )}
 
-      <ClientHistoryContext clientId={r.client} currentReviewId={r.id} />
+      <ClientHistoryContext clientId={r.client} currentReviewId={r.id} lumpsum={isSummaryFlow(r)} />
 
       <ClientContextPanel clientId={r.client} />
 
       <ReviewRedemptionItems reviewId={r.id} isCorrection={r.revisions.length > 1} />
 
-      {caps?.can_edit_draft && <DraftEditor review={r} />}
+      {caps?.can_edit_draft && (isSummaryFlow(r) ? <DraftEditor review={r} /> : <LegacyDraftEditor review={r} />)}
       {caps?.can_revise && (
         <Button variant="contained" sx={{ alignSelf: "flex-start" }} disabled={revise.isPending} onClick={() => revise.mutate()}>Start a correction</Button>
       )}
@@ -355,9 +458,12 @@ function LegacyPortfolioReviewDetailPage() {
           {r.revisions.map((rev) => (
             <Box key={rev.id} aria-label={`Round ${rev.number}`} component="div">
               <Typography variant="body2"><strong>Round {rev.number}</strong> — {rev.status === "DRAFT" ? "draft" : <>submitted by {rev.submitted_by} {rev.submitted_at && <DateTimeText value={rev.submitted_at} />}</>}</Typography>
+              {rev.summary && <Typography variant="caption" display="block">
+                {rev.summary.nothing_changes ? "Nothing changes" : "Proposed change"} — as of {rev.summary.as_of_date} — {rev.summary.reason} — <a href={clientsApi.summaryAttachmentUrl(r.id, rev.summary.id)} download>{rev.summary.attachment_name}</a>
+              </Typography>}
               {rev.lines.map((l) => (
                 <Typography key={l.metric} variant="caption" display="block">
-                  {l.metric}: {valueText(l.old_state, l.old_amount)} → {valueText(l.new_state, l.new_amount, l.new_source_amount, l.new_source_frequency)} — {l.reason}
+                  {metricName(l.metric, undefined, isSummaryFlow(r))}: {valueText(l.old_state, l.old_amount)} → {valueText(l.new_state, l.new_amount, l.new_source_amount, l.new_source_frequency)} — {l.reason}
                 </Typography>
               ))}
               {rev.confirms_no_change && <Typography variant="caption" display="block">No value changes (confirmed).</Typography>}
@@ -367,7 +473,7 @@ function LegacyPortfolioReviewDetailPage() {
             <Typography key={d.id} variant="body2">
               <DateTimeText value={d.created_at} /> · {d.stage === "BOSS" ? "Boss (earlier workflow)" : "Admin"} {d.actor}: <strong>{ACTION_LABEL[d.action]}</strong> — {d.comment}
               {d.recommendation && ` (${d.recommendation})`}
-              {Object.entries(d.field_comments ?? {}).map(([m, c]) => <span key={m} style={{ display: "block", marginLeft: 16 }}>{m}: {c}</span>)}
+              {Object.entries(d.field_comments ?? {}).map(([m, c]) => <span key={m} style={{ display: "block", marginLeft: 16 }}>{metricName(m, undefined, isSummaryFlow(r))}: {c}</span>)}
             </Typography>
           ))}
         </Stack>

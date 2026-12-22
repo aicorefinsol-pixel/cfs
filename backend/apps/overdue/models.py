@@ -27,6 +27,17 @@ class OverdueStatus(models.TextChoices):
     OPEN = "OPEN", "Reason needed"
     REASON_SUBMITTED = "REASON_SUBMITTED", "Reason submitted"
     REVIEWED = "REVIEWED", "Reviewed"
+    # Dec 2026: the reviewer asked the employee to explain again; the case waits for the employee
+    # and returns to the review queue when the employee resubmits.
+    CLARIFICATION_REQUIRED = "CLARIFICATION_REQUIRED", "Clarification required"
+
+
+class ReviewDecision(models.TextChoices):
+    """The reviewer's decision (Dec 2026). Blank on cases reviewed before this existed."""
+
+    ACCEPTED = "ACCEPTED", "Accepted"
+    REJECTED = "REJECTED", "Rejected"
+    CLARIFICATION_REQUIRED = "CLARIFICATION_REQUIRED", "Clarification required"
 
 
 class OpenedVia(models.TextChoices):
@@ -67,7 +78,7 @@ class OverdueCase(models.Model):
     opened_at = models.DateTimeField(auto_now_add=True)
     opened_via = models.CharField(max_length=10, choices=OpenedVia.choices)
     status = models.CharField(
-        max_length=16, choices=OverdueStatus.choices, default=OverdueStatus.OPEN
+        max_length=24, choices=OverdueStatus.choices, default=OverdueStatus.OPEN
     )
     # --- the employee's reason (never the final cause) ---
     reason_category = models.CharField(max_length=10, choices=OverdueCause.choices, blank=True)
@@ -79,6 +90,8 @@ class OverdueCase(models.Model):
     # --- the reviewer's authoritative cause ---
     cause = models.CharField(max_length=10, choices=OverdueCause.choices, blank=True)
     review_remark = models.TextField(blank=True)
+    # Dec 2026: ACCEPTED or REJECTED once reviewed (blank on cases reviewed before this existed).
+    review_decision = models.CharField(max_length=24, choices=ReviewDecision.choices, blank=True)
     reviewed_at = models.DateTimeField(null=True, blank=True)
     reviewed_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
@@ -118,3 +131,49 @@ class OverdueCase(models.Model):
             if stored == OverdueStatus.REVIEWED:
                 raise ReviewedCaseLocked()
         super().save(*args, **kwargs)
+
+
+class ReviewEventKind(models.TextChoices):
+    REASON_SUBMITTED = "REASON_SUBMITTED", "Reason submitted"
+    REASON_RESUBMITTED = "REASON_RESUBMITTED", "Reason resubmitted"
+    ACCEPTED = "ACCEPTED", "Accepted"
+    REJECTED = "REJECTED", "Rejected"
+    CLARIFICATION_REQUESTED = "CLARIFICATION_REQUESTED", "Clarification requested"
+
+
+class ReviewEventImmutable(ConflictError):
+    code = "overdue_review_event_immutable"
+    message = "The review history of an overdue case cannot be changed."
+
+
+class OverdueReviewEvent(models.Model):
+    """Append-only history of one overdue case (Dec 2026): every reason submission and
+    resubmission and every reviewer decision, with who, when, the text and the case version it
+    produced. Rows are only ever added."""
+
+    case = models.ForeignKey(OverdueCase, on_delete=models.PROTECT, related_name="events")
+    kind = models.CharField(max_length=24, choices=ReviewEventKind.choices)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    # the employee's reason category (submissions) or the reviewer's cause (decisions); may be blank
+    category = models.CharField(max_length=10, choices=OverdueCause.choices, blank=True)
+    # the employee's explanation (submissions) or the reviewer's remark (decisions)
+    text = models.TextField(blank=True)
+    case_version = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "overdue_review_event"
+        ordering = ["created_at", "id"]
+        default_permissions = ()
+        indexes = [models.Index(fields=["case", "created_at"], name="overdue_event_case_idx")]
+
+    def __str__(self):
+        return f"Overdue case {self.case_id}: {self.kind}"
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ReviewEventImmutable()
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ReviewEventImmutable()

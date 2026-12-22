@@ -47,6 +47,8 @@ OPEN_STATUSES = ("SUBMITTED", "ASSIGNED", "IN_PROGRESS")
 
 class SourcedProspect(models.Model):
     product = models.CharField(max_length=10, choices=Product.choices)
+    # Optional company metadata on sourced prospects; blank is valid.
+    organization_name = models.CharField(max_length=150, blank=True, default="")
     name = models.CharField(max_length=150)
     name_key = models.CharField(max_length=160)
     mobile = models.CharField(max_length=24, blank=True, default="")

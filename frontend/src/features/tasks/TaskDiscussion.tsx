@@ -75,12 +75,8 @@ export function CommentComposer({ taskId, onPosted }: { taskId: number; onPosted
       {posted && !add.error && <Alert severity="success" role="status" onClose={() => setPosted(null)}>{posted}</Alert>}
       <Stack direction="row" spacing={1}>
         <TextField
-          fullWidth size="small" multiline label="Add a comment" value={comment}
+          fullWidth size="small" multiline maxRows={8} label="Add a comment" value={comment}
           helperText="Enter to post · Shift+Enter for a new line"
-          // Grows with the text up to about 8 lines, then scrolls. A CSS cap rather than maxRows: the
-          // comment box stays mounted under every task dialog, and maxRows makes MUI re-measure the
-          // textarea on each render, which in jsdom (no layout) never settles and starves the page.
-          sx={{ "& textarea": { maxHeight: "11.5em", overflowY: "auto" } }}
           slotProps={{ htmlInput: { maxLength: 5000 } }}
           onChange={(e) => { setComment(e.target.value); if (posted) setPosted(null); }}
           onKeyDown={onKeyDown}

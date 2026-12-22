@@ -17,6 +17,7 @@ import { acknowledgmentLabel, TASK_PRIORITY_LABEL, STATUS_LABEL, VERIFICATION_LA
 import { SlaBadge } from "./SlaBadge";
 import { SlaPanel } from "./SlaPanel";
 import { SourceBadge } from "./SourceBadge";
+import { IapHandoverPanel } from "./IapHandoverPanel";
 import { AttachmentList, AttachmentPicker, CommentComposer, HIDDEN_TEXT, HiddenTextNote } from "./TaskDiscussion";
 import { EMPTY_WORK_REPORT, trimmedReport, workReportReady, WorkReportFields, WorkReportView, type WorkReport } from "./WorkReportFields";
 
@@ -320,6 +321,7 @@ export function TaskDetailPage() {
         </Grid>
         <Grid size={{ xs: 12, md: 5 }}>
           <Panel title="Attachments">
+            <IapHandoverPanel taskId={task.id} templateCode={task.template?.code} />
             <AttachmentList taskId={task.id} attachments={attachments} />
             {allowed.has("attach") && <AttachmentPicker taskId={task.id} label="Attach file" />}
           </Panel>

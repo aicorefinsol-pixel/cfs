@@ -20,8 +20,11 @@ pytestmark = pytest.mark.django_db
 
 
 def _policy_expiring(make_policy, client, expiry, number):
+    from ..cov_b_support import general_type
+
     return make_policy(
         client,
+        insurance_type=general_type().pk,  # 19 Dec 2026: General has no grace period
         policy_number=number,
         start_date=(expiry - timedelta(days=364)).isoformat(),
         expiry_date=expiry.isoformat(),

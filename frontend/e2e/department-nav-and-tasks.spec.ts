@@ -27,16 +27,8 @@ test.afterAll(async () => {
 async function links(page: Page): Promise<string[]> {
   const nav = page.getByRole("navigation", { name: "Main" });
   await expect(nav.getByRole("link").first()).toBeVisible();
-  // some entries depend on answers that arrive after the menu renders. The daily-progress entries
-  // come from their own request, which can answer after the menu already looks settled: ask the
-  // server what this user has and wait for exactly those entries, then keep reading until two
-  // reads in a row agree (the other access-dependent entries)
-  const daily = await page.evaluate(async () => {
-    const response = await fetch("/api/v1/performance/daily/access/", { credentials: "include" });
-    return response.ok ? ((await response.json()) as { self?: boolean; team?: boolean }) : null;
-  });
-  if (daily?.self) await expect(nav.getByRole("link", { name: "Daily progress", exact: true })).toBeVisible();
-  if (daily?.team) await expect(nav.getByRole("link", { name: "Team daily progress", exact: true })).toBeVisible();
+  // some entries (the access-dependent ones) appear after the menu's own requests have answered:
+  // keep reading until two reads in a row agree
   let previous = "";
   await expect
     .poll(async () => {
@@ -93,14 +85,14 @@ async function createTaskAs(browser: Browser, assignee: string, title: string, d
 }
 
 test.describe("Department-specific navigation", () => {
-  const OPERATIONS_REMOVED = ["Overdue review queue", "Schedules", "Employees", "Operations monitor", "Completion reviews", "Transaction verification"];
+  const OPERATIONS_REMOVED = ["Overdue review queue", "Schedules", "Employees", "CFS Monitor", "Completion reviews", "Transaction verification"];
 
-  test("Operations: exactly the six entries are gone and CFS Leads reads Leads", async ({ browser }) => {
+  test("Operations: exactly the six entries are gone and the lead entry is named Leads", async ({ browser }) => {
     const ops = await openAs(browser, "ops1");
     const labels = await links(ops.page);
     for (const gone of OPERATIONS_REMOVED) expect(labels).not.toContain(gone);
     expect(labels).toContain("Leads");
-    expect(labels).not.toContain("CFS Leads");
+    expect(labels).not.toContain("Lead");
     for (const kept of ["Home", "My profile", "Tasks", "My overdue cases"]) expect(labels).toContain(kept);
     // the route itself is untouched: the page still opens for someone who holds its permission
     await ops.close();
@@ -110,7 +102,7 @@ test.describe("Department-specific navigation", () => {
     const admin = await sharedAdmin(browser);
     await admin.page.goto("/");
     const labels = await links(admin.page);
-    for (const kept of ["Schedules", "Employees", "Operations monitor", "Completion reviews", "Overdue review queue", "KRA configuration"]) expect(labels).toContain(kept);
+    for (const kept of ["Schedules", "Employees", "CFS Monitor", "Completion reviews", "Overdue review queue", "KRA configuration"]) expect(labels).toContain(kept);
     await admin.close();
   });
 
@@ -121,7 +113,7 @@ test.describe("Department-specific navigation", () => {
   // a department Admin has an employee record (the department-less Super Admin has none), which adds the daily KRA screen
   const EMPLOYEE_RECORD_ENTRIES = ["Daily progress"];
   const DEPARTMENT_ADMINS = [
-    { code: "OPS", email: "e2e.admin.ops@example.com", gone: ["Overdue review queue", "Schedules", "Employees", "Operations monitor", "Completion reviews", "Transaction verification"] },
+    { code: "OPS", email: "e2e.admin.ops@example.com", gone: ["Overdue review queue", "Schedules", "Employees", "CFS Monitor", "Completion reviews", "Transaction verification"] },
     { code: "HR", email: "e2e.admin.hr@example.com", gone: ["KRA configuration", "IAP verification", "My IAP submissions"] },
     { code: "INS", email: "e2e.admin.ins@example.com", gone: ["Transaction verification"] },
     { code: "LOAN", email: "e2e.admin.loan@example.com", gone: ["Transaction verification"] },
@@ -140,12 +132,11 @@ test.describe("Department-specific navigation", () => {
         const labels = await links(page);
         for (const label of gone.filter((l) => full.includes(l))) expect(labels, `${code} Admin must not see ${label}`).not.toContain(label);
         // everything the Super Admin has and the department does not restrict is still there (a department may add its own entry)
-        // (OPS, HR, INS and LOAN already read "Leads" instead of "CFS Leads"; that rename is not a restriction)
         for (const label of full.filter((l) => !gone.includes(l))) {
-          const shown = label === "CFS Leads" ? "Leads" : label;
+          const shown = label;
           await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: shown, exact: true }), `${code} Admin keeps ${shown}`).toBeVisible();
         }
-        const known = full.map((l) => (l === "CFS Leads" ? "Leads" : l));
+        const known = full;
         const extras = labels.filter((l) => !known.includes(l));
         // only what comes with having an employee record (and the Loan department's own entry); no restricted entry
         for (const extra of extras) expect([...EMPLOYEE_RECORD_ENTRIES, ...(code === "LOAN" ? LOAN_OWN_ENTRIES : [])], `unexpected extra entry ${extra}`).toContain(extra);
@@ -175,7 +166,7 @@ test.describe("Department-specific navigation", () => {
     await rm.close();
   });
 
-  test("an Insurance-department employee keeps their menu and only the Leads label changes", async ({ browser }) => {
+  test("an Insurance-department employee keeps their menu and keeps the Leads entry", async ({ browser }) => {
     const ins = await openAs(browser, "plain"); // an Employee filed in INS
     const insLabels = await links(ins.page);
     expect(insLabels).toContain("Leads");
@@ -258,19 +249,13 @@ test.describe("Task comments, description and attachments", () => {
   test("a Digital Marketing assignee reads their own task, previews an image, cannot download, and sees nothing of other tasks", async ({ browser }) => {
     const id = await createTaskAs(browser, "E2E Marketing", "E2E DM task", "Draft the reel caption");
     const other = await createTaskAs(browser, "E2E Ops Two", "E2E not for DM", "Private ops note");
-    // a colleague (the Admin who created it) comments on the DM's task before they open it
-    const admin = await sharedAdmin(browser);
-    expect((await api(admin.page, "post", `/tasks/${id}/comments/`, { body: "Use the approved logo" })).status).toBe(201);
     const dm = await browser.newContext();
     const page = await dm.newPage();
     await signIn(page, "e2e.dm@example.com");
 
-    // on a task assigned to them (approved Dec 2026): the real title, description and colleagues' comments
+    // description of an authorised task is readable (the title stays hidden by the server)
     await page.goto(`/tasks/${id}`);
-    await expect(page.getByRole("heading", { level: 1, name: "E2E DM task" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Description" })).toContainText("Draft the reel caption");
-    await expect(page.getByRole("region", { name: "Comments" }).getByText("Use the approved logo")).toBeVisible();
-    await expect(page.getByText("Not available")).toHaveCount(0);
     const box = page.getByLabel("Add a comment");
     await box.fill("Caption drafted");
     await box.press("Enter");

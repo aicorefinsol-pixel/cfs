@@ -19,7 +19,7 @@ const OFFICIAL: PortfolioRow[] = [{ metric: "AUM", label: "AUM", state: "KNOWN",
 const REVISION = (number: number, status: "DRAFT" | "SUBMITTED") => ({
   id: 20 + number, number, status, notes: "", confirms_no_change: false, base_portfolio_version: null, created_by: "Ravi RM",
   created_at: "2026-11-20T09:00:00Z", submitted_by: status === "SUBMITTED" ? "Ravi RM" : "", submitted_at: status === "SUBMITTED" ? "2026-11-20T10:00:00Z" : null,
-  version: 4, lines: [],
+  version: 4, lines: [], summary: null, // `summary` present = the Summary workflow payload
 });
 const ITEM = { id: 31, kind: "REDEMPTION_UPDATE" as const, status: "PENDING" as const, product_category: "PMS", execution_date: "2026-11-20", amount: "40000.00", reference: "UTR 123" };
 const EVIDENCE = "Call note 21 Nov";
@@ -54,6 +54,8 @@ function serve(start: Phase, startDeclared = true) {
     http.get("*/api/v1/clients/reviews/9/", () => HttpResponse.json(review(state.phase))),
     http.get("*/api/v1/redemptions/reviews/9/items/", () => { state.itemCalls += 1; return HttpResponse.json(items(state.phase, state.declared)); }),
     http.put("*/api/v1/clients/reviews/9/draft/", () => { state.writes.push("draft"); return HttpResponse.json(review(state.phase)); }),
+    // 19 Dec 2026: the proposer now submits a summary (Date - As of, Reason, Attachment)
+    http.post("*/api/v1/clients/reviews/9/submit-summary/", () => { state.writes.push("submit"); state.phase = "submitted"; return HttpResponse.json(review("submitted")); }),
     http.post("*/api/v1/clients/reviews/9/submit/", () => { state.writes.push("submit"); state.phase = "submitted"; return HttpResponse.json(review("submitted")); }),
     http.post("*/api/v1/clients/reviews/9/revise/", () => { state.writes.push("revise"); state.phase = "correction"; return HttpResponse.json(review("correction")); }),
   );
@@ -79,6 +81,9 @@ describe("redemption declarations through the life of a review", () => {
     expect(within(region).getByRole("button", { name: "Withdraw" })).toBeInTheDocument();
     const callsBefore = server_.itemCalls;
     await userEvent.click(screen.getByRole("checkbox", { name: /Nothing changes/ }));
+    // 19 Dec 2026: the proposer's draft is Date - As of, Reason and an Attachment
+    await userEvent.type(screen.getByLabelText(/^Reason/), "Statement received");
+    await userEvent.upload(screen.getByLabelText("Attachment"), new File(["x"], "cas.pdf", { type: "application/pdf" }));
     await userEvent.click(screen.getByRole("button", { name: "Submit to the Admin…" }));
     await userEvent.click(within(await screen.findByRole("dialog", { name: "Submit this proposal?" })).getByRole("button", { name: "Submit" }));
     // no page reload: the open screen refetches the items and shows the read-only state
@@ -89,7 +94,7 @@ describe("redemption declarations through the life of a review", () => {
     expect(within(region).queryByRole("textbox")).toBeNull();
     expect(within(region).getByText(/The redemptions this round declares, with the evidence given/)).toBeInTheDocument();
     expect(server_.itemCalls).toBeGreaterThan(callsBefore);
-    expect(server_.writes).toEqual(["draft", "submit"]);
+    expect(server_.writes).toEqual(["submit"]); // 19 Dec 2026: the summary is submitted in one step (no separate draft save)
   });
 
   it("allows fresh declarations only on the new draft that a correction starts", async () => {

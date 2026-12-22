@@ -33,7 +33,7 @@ from django.utils import timezone
 from apps.core.errors import FieldValidationError
 from apps.core.timeutils import IST
 
-from . import scope
+from . import renewal_dates, scope
 from .access import has_insurance_access
 from .client_policy_services import parse_month
 from .errors import InsuranceAccessDenied
@@ -145,7 +145,9 @@ def filter_cases(qs, params, actor, today: date):
         elif status == "closed":
             qs = qs.filter(status__in=CLOSED)
         elif status == "overdue":
-            qs = qs.filter(status__in=OPEN, due_date__lt=today)
+            qs = qs.filter(status__in=OPEN).filter(
+                renewal_dates.past_grace_q(today, "due_date", "policy__insurance_type")
+            )
         else:
             qs = qs.filter(status=status)
     if (start := _date(params, "due_from")) is not None:
@@ -211,6 +213,7 @@ def dashboard(*, actor, params) -> dict:
     uncased = _uncased_policies(params, actor, scope_name)
     month_start, month_end = _month_bounds(today)
     expiry = "current_term__renewal_due"
+    past_grace = renewal_dates.past_grace_q(today, "due_date", "policy__insurance_type")
 
     def uncased_between(start, end):
         return uncased.filter(**{f"{expiry}__gte": start, f"{expiry}__lte": end}).count()
@@ -229,7 +232,7 @@ def dashboard(*, actor, params) -> dict:
         "my_renewals": scope.cases(actor).filter(status__in=OPEN, assigned_to__user=actor).count(),
         "follow_ups_due_today": follow_ups.filter(scheduled_on=today).count(),
         "follow_ups_missed": follow_ups.filter(scheduled_on__lt=today).count(),
-        "overdue_renewals": open_cases.filter(due_date__lt=today).count(),
+        "overdue_renewals": open_cases.filter(past_grace).count(),
         "renewed_this_month": cases.filter(
             status=S.RENEWED, renewed_on__gte=month_start, renewed_on__lt=month_end
         ).count(),
@@ -242,7 +245,7 @@ def dashboard(*, actor, params) -> dict:
         "unassigned_cases": open_cases.filter(assigned_to__isnull=True).count(),
     }
     pipeline = {
-        "overdue": open_cases.filter(due_date__lt=today).count(),
+        "overdue": open_cases.filter(past_grace).count(),
         "days_0_30": open_between(today, today + d(days=30))
         + uncased_between(today, today + d(days=30)),
         "days_31_60": open_between(today + d(days=31), today + d(days=60))
@@ -357,7 +360,7 @@ def kpis(*, actor, params) -> dict:
                 target["premium_renewed"] += case.term.premium_amount
                 if case.renewal_term is not None:
                     target["premium_renewed_new_terms"] += case.renewal_term.premium_amount
-                if case.renewed_on <= case.due_date:
+                if case.renewed_on <= case.due_date:  # the KPI keeps measuring the renewal date
                     target["renewed_on_time"] += 1
             elif case.status == S.DECLINED:
                 target["declined"] += 1
@@ -365,7 +368,7 @@ def kpis(*, actor, params) -> dict:
                 target["lost"] += 1
             else:
                 target["open"] += 1
-                if case.due_date < today:
+                if renewal_dates.is_past_grace(case.due_date, case.policy.insurance_type, today):
                     target["overdue"] += 1
     # Completeness: terms due in the cohort whose workflow has not started yet.
     not_started = (

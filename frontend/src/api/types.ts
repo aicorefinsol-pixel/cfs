@@ -161,6 +161,8 @@ export interface Me extends User {
 export interface Paginated<T> { count: number; next: string | null; previous: string | null; results: T[]; }
 export interface Role { name: RoleName; permissions: string[]; }
 export interface AuditEntry { id: number; occurred_at: string; actor_user: number | null; actor_email: string | null; action: string; entity_type: string; entity_id: string; old_value: unknown; new_value: unknown; ip: string | null; request_id: string | null; context: Record<string, unknown>; }
+/** Dec 2026: one row of the sign-in trail (successful login, failed login or sign-out). */
+export interface LoginHistoryEntry { id: number; occurred_at: string; outcome: "SUCCESS" | "FAILED" | "SIGN_OUT"; email: string | null; user_id: number | null; ip: string | null; user_agent: string; }
 export interface UserCreateInput { email: string; first_name: string; last_name: string; roles: RoleName[]; password: string; department?: number | null; }
 export interface UserUpdateInput { email?: string; first_name?: string; last_name?: string; roles?: RoleName[]; is_active?: boolean; department?: number; }
 
@@ -474,7 +476,14 @@ export interface CommandCenterEmployeeDetail {
 /** One controlled vocabulary for the employee's reason and the reviewer's authoritative cause. */
 export const OVERDUE_CAUSES = ["DEPENDENCY", "EMPLOYEE", "SYSTEM", "CLIENT", "OTHER"] as const;
 export type OverdueCause = (typeof OVERDUE_CAUSES)[number];
-export type OverdueStatus = "OPEN" | "REASON_SUBMITTED" | "REVIEWED";
+export type OverdueStatus = "OPEN" | "REASON_SUBMITTED" | "REVIEWED" | "CLARIFICATION_REQUIRED";
+/** Dec 2026: the reviewer's decision on a submitted reason ("" on cases reviewed before it existed). */
+export type OverdueReviewDecision = "ACCEPTED" | "REJECTED" | "CLARIFICATION_REQUIRED";
+export type OverdueHistoryKind = "REASON_SUBMITTED" | "REASON_RESUBMITTED" | "ACCEPTED" | "REJECTED" | "CLARIFICATION_REQUESTED";
+export interface OverdueHistoryEvent {
+  id: number; kind: OverdueHistoryKind; actor: { id: number; email: string }; category: OverdueCause | "";
+  text: string; case_version: number; created_at: string;
+}
 export type OverdueOpenedVia = "TICK" | "COMPLETION" | "REPAIR";
 /** The overdue API's user reference has no full_name (unlike UserRef). */
 export interface OverdueUserRef { id: number; email: string; }
@@ -492,6 +501,10 @@ export interface OverdueCase {
   reason_category: OverdueCause | ""; explanation: string; submitted_at: string | null; submitted_by: OverdueUserRef | null;
   // The reviewer's authoritative cause. "" until reviewed.
   cause: OverdueCause | ""; review_remark: string; reviewed_at: string | null; reviewed_by: OverdueUserRef | null;
+  /** ACCEPTED or REJECTED once reviewed; "" before, and on cases reviewed before decisions existed. */
+  review_decision?: OverdueReviewDecision | "";
+  /** Append-only history: every reason submission, resubmission and reviewer decision (oldest first). */
+  history?: OverdueHistoryEvent[];
   version: number;
   /** Server-decided for the signed-in user (scope, ownership, no self-review). */
   can_submit: boolean; can_review: boolean;
@@ -504,6 +517,7 @@ export interface OverdueCaseFilters {
 }
 export interface OverdueReasonInput { version: number; reason_category: OverdueCause; explanation: string; }
 export interface OverdueReviewInput { version: number; cause: OverdueCause; remark: string; }
+export interface OverdueDecisionInput { version: number; decision: OverdueReviewDecision; remark?: string; cause?: OverdueCause; }
 
 // --- Phase 7.4: KRA performance (exact backend contract: apps/performance/api/kra_report_serializers.py) ---
 /** What an employee sees of one of their KRA months (no raw status is ever sent). */
@@ -572,7 +586,7 @@ export interface KraListRow {
   finalized_at: string | null;
 }
 export interface KraListFilters {
-  year?: number; month?: number; employee?: number; department?: number; status?: string;
+  year?: number; month?: number; employee?: number; department?: number;
   band?: string; provisional?: "true" | "false"; page?: number; page_size?: number;
 }
 /** The HR / Admin month detail (apps/performance/api/review_serializers.py KraRevMonthSerializer). */
@@ -703,6 +717,12 @@ export interface KpiCfgPlanDetail extends KpiCfgPlan {
   lines: KpiCfgLine[]; deduction_rules: KpiCfgDeductionRule[];
   /** N1: an HR-department plan family (D-02); changing it needs performance.configure_hr_kpis. */
   is_hr_restricted?: boolean;
+  /** Dec 2026: who the plan is for (read-only); the Add component dialog uses it to offer only the
+   * relevant responsibilities. Absent on older servers. */
+  plan_context?: KpiCfgPlanContext;
+}
+export interface KpiCfgPlanContext {
+  departments: { id: number; code: string; name: string }[]; roles: string[]; employees: { id: number; full_name: string }[];
 }
 export interface KpiCfgReadiness {
   plan_id: number; status: KpiCfgStatus; calculation_model: KpiCfgModel; ready: boolean;
@@ -808,6 +828,7 @@ export interface LeadRow {
   id: number;
   ref: string;
   name: string;
+  organization_name?: string;
   phone: string;
   email: string;
   city: string;
@@ -960,6 +981,8 @@ export interface MyLead {
 
 export interface LeadCreateInput {
   name: string;
+  /** Mandatory for every new lead (Dec 2026). */
+  organization_name: string;
   phone: string;
   email?: string;
   city?: string;
@@ -975,6 +998,7 @@ export interface LeadUpdateInput {
   reason: string;
   override_reason?: string;
   name?: string;
+  organization_name?: string;
   phone?: string;
   email?: string;
   city?: string;
@@ -1122,7 +1146,13 @@ export interface ProposalLine {
   old_source_amount: string | null; old_source_frequency: string; new_state: MetricState; new_amount: string | null;
   new_as_of_date: string; new_source_amount: string | null; new_source_frequency: string; reason: string; evidence_reference: string;
 }
+/** 19 Dec 2026: the RM's Date - As of, Reason and Attachment for one round (no official values). */
+export interface ReviewSummary {
+  id: number; as_of_date: string; reason: string; nothing_changes: boolean; attachment_name: string;
+  ops_task_id: number | null; ops_task_note: string; created_at: string;
+}
 export interface ReviewRevision {
+  summary?: ReviewSummary | null;
   id: number; number: number; status: "DRAFT" | "SUBMITTED"; notes: string; confirms_no_change: boolean;
   base_portfolio_version: number | null; created_by: string; created_at: string; submitted_by: string;
   submitted_at: string | null; version: number; lines: ProposalLine[];
@@ -1223,7 +1253,18 @@ export interface IapScheduled {
   id: number; iap: number; company: string; starts_at: string; ends_at: string; topic: string; venue: string; mode: MeetingModeCode;
   expected_attendees: number | null; notes: string; status: "SCHEDULED" | "CANCELLED" | "FILED"; cancel_reason: string;
   filed_session: number | null; created_at: string; version: number;
+  /** Digital Marketing "Prepare IAP Pamphlet" task created when the session was scheduled. */
+  dm_task?: { id: number; reference: string; status: string } | null;
+  /** The attendance-sheet handover to Digital Marketing, with its R12 result. */
+  handover?: IapHandover | null;
 }
+export interface IapHandover {
+  id: number; submitted_at: string; original_filename: string; size_bytes: number; session: number;
+  r12_counts: boolean; r12_reason: string; download_url: string;
+  r12_snapshot: { available?: boolean; points?: string | number | null; actual?: string | number | null; weight?: string | number | null;
+    month?: string; note?: string; reason?: string; status?: string };
+}
+export interface IapHandoverInput { version: number; held_on: string; attendee_count: number; file: File; notes?: string; confirm_distinct?: boolean; }
 export interface IapScheduleInput { starts_at: string; ends_at: string; topic?: string; venue?: string; mode?: MeetingModeCode; expected_attendees?: number | null; notes?: string; }
 export interface IapFileInput { version: number; held_on: string; attendee_count: number; attendance_evidence_ref: string; lead_list_evidence_ref: string; notes?: string;
   /** P6: the RM confirms this was a different session from those filed that day without a plan. */
@@ -1583,7 +1624,17 @@ export interface PipelinePendingRow { id: number; kind: "DM_LEAD"; lifecycle: "N
 export interface PipelineGoal { at: string; note: string; goal_name?: string; purpose?: string; target_amount?: string | null; target_date?: string | null; horizon_years?: string | null; preferences?: string; }
 export interface PipelineList { as_of: string; counts: Record<PipelineBucket, number> & { lead_pipeline?: number; client_opportunities?: number; pending_closure?: number }; items: PipelineRow[]; pending_closure: PipelinePendingRow[]; }
 export interface PipelineProposal { id: number; product: PipelineProduct; expected_amount: string | null; notes: string; proposed_at: string; response: "PENDING" | "INTERESTED" | "CALLBACK" | "NOT_INTERESTED"; responded_at: string | null; interest_level: string; objection: string; next_followup_at: string | null; request_id: number | null; request_status: string; version: number; }
-export interface PipelineDetail { id: number; stage: string; lifecycle: PipelineLifecycle; kind: "DM_LEAD" | "CLIENT"; allowed_outcomes: PipelineOutcome[]; origin: string; lead_id: number | null; client_id: number | null; name: string; interested_at: string | null; version: number; followup_at: string | null; bucket: PipelineBucket; last_activity_at: string | null; goal_planning: PipelineGoal[]; proposals: PipelineProposal[]; calls: { source: string; id: number; at: string; logged_at: string; outcome: string; next_followup_at: string | null }[]; events: { kind: string; at: string; note: string }[]; }
+/** 19 Dec 2026: one planned / held / not-held meeting of a pipeline item (history = the whole list). */
+export interface PipelineMeeting { id: number; starts_at: string; ends_at: string; purpose: string; mode: string; location: string; status: "SCHEDULED" | "COMPLETED" | "CANCELLED" | "NOT_HELD"; reason: string; rescheduled_from: number | null; version: number; }
+export interface PipelineKpiBlock { metric_code: string; kpi: string | null; label: string | null; weight: string | number | null; unit: string | null; target: string | number | null; actual: string | number | null; achievement_pct: string | number | null; score_pct: string | number | null; points: string | number | null; status: string | null; status_reason: string; }
+export interface PipelineScoreItem { id: number; at?: string; starts_at?: string; status?: string; score_status?: string; reason: string; metric?: string; product?: string; response?: string; }
+export interface PipelineScoring {
+  official: false; note: string; month: string; plan_resolved: boolean; plan: { reason?: string; name?: string } | null;
+  calls: { kpi: PipelineKpiBlock | null; items: PipelineScoreItem[] };
+  meetings: { kpi: PipelineKpiBlock | null; items: PipelineScoreItem[] };
+  proposals: { kpi: null; configured: boolean; reason: string; items: PipelineScoreItem[] };
+}
+export interface PipelineDetail { meetings?: PipelineMeeting[]; id: number; stage: string; lifecycle: PipelineLifecycle; kind: "DM_LEAD" | "CLIENT"; allowed_outcomes: PipelineOutcome[]; origin: string; lead_id: number | null; client_id: number | null; name: string; interested_at: string | null; version: number; followup_at: string | null; bucket: PipelineBucket; last_activity_at: string | null; goal_planning: PipelineGoal[]; proposals: PipelineProposal[]; calls: { source: string; id: number; at: string; logged_at: string; outcome: string; next_followup_at: string | null }[]; events: { kind: string; at: string; note: string }[]; }
 export interface BusinessEventView { date: string; product: string; amount: string; basis: string; route: string; reference: string; }
 export interface ProductTotal { product: string; basis: string; events: number; amount: string; }
 export interface SourceJourney { lead: number; ref: string; stage: string; source: string | null; campaign: string; dm_employee: string; current_rm: string | null; client_relationship_id: string | null; first_verified_business: (BusinessEventView & { lead_id: number; client_relationship_id: string | null }) | null; verified_business: { events: number; reversed_events: number; by_product: ProductTotal[]; subsequent: BusinessEventView[] }; steps: { step: string; at: string | null; by: string | null; detail: Record<string, unknown> }[]; note: string; }
@@ -1592,3 +1643,6 @@ export interface SourceAnalytics { dimension: string; total_leads: number; total
 export interface CalendarDayStatus { date: string; weekday: number; working: boolean; status: "WORKING" | "WEEKLY_OFF" | "HOLIDAY" | "SPECIAL_WORKING_DAY"; base_working: boolean; entry_id: number | null; name: string; kind: CalendarDayKind | null; saturday_occurrence: number | null; }
 export interface CalendarMonth { year: number; month: number; saturdays_in_month: number; saturday_rule: string; counts: { working: number; holidays: number; special_working_days: number; weekly_off: number }; days: CalendarDayStatus[]; upcoming: { id: number; date: string; name: string; kind: CalendarDayKind }[]; }
 export interface CalendarChange { id: number; date: string; kind: "HOLIDAY" | "SPECIAL_WORKING_DAY"; name: string; rescheduled: { moved: number; suppressed: number; kept: number } | null; }
+
+/** Dec 2026: the RM IAP attendance-sheet handover as the Digital Marketing user sees it on the pamphlet task. */
+export interface IapTaskHandover { company: string; rm_name: string; held_on: string; attendee_count: number; submitted_at: string; original_filename: string; size_bytes: number; download_url: string; }

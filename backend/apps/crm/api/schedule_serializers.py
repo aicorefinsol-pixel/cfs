@@ -51,6 +51,7 @@ class AppointmentSerializer(serializers.ModelSerializer):
             "notes",
             "status",
             "cancel_reason",
+            "rescheduled_from",
             "created_at",
             "version",
         ]
@@ -116,10 +117,37 @@ class ScheduleEventSerializer(HidesTypedText, serializers.Serializer):
         return kind != "IAP"  # an appointment belongs to a client or lead and follows its rules
 
 
+class IapHandoverSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    submitted_at = serializers.DateTimeField()
+    original_filename = serializers.CharField()
+    size_bytes = serializers.IntegerField()
+    session = serializers.IntegerField(source="session_id")
+    r12_counts = serializers.BooleanField()
+    r12_reason = serializers.CharField()
+    r12_snapshot = serializers.JSONField()
+    download_url = serializers.SerializerMethodField()
+
+    def get_download_url(self, obj) -> str:
+        return f"/api/v1/crm/iap-handovers/{obj.pk}/file/"
+
+
 class IapScheduledSessionSerializer(HidesTypedText, serializers.ModelSerializer):
     status = serializers.ChoiceField(choices=IapScheduleStatus.choices)
     iap = serializers.IntegerField(source="engagement_id")
     company = serializers.CharField(source="engagement.company")
+    dm_task = serializers.SerializerMethodField()
+    handover = serializers.SerializerMethodField()
+
+    def get_dm_task(self, obj) -> dict | None:
+        task = obj.dm_task
+        if task is None:
+            return None
+        return {"id": task.pk, "reference": task.reference, "status": task.status}
+
+    def get_handover(self, obj) -> dict | None:
+        row = getattr(obj, "handover", None)
+        return IapHandoverSerializer(row).data if row is not None else None
 
     class Meta:
         model = IapScheduledSession
@@ -137,6 +165,8 @@ class IapScheduledSessionSerializer(HidesTypedText, serializers.ModelSerializer)
             "status",
             "cancel_reason",
             "filed_session",
+            "dm_task",
+            "handover",
             "created_at",
             "version",
         ]
@@ -176,3 +206,12 @@ class IapFileInputSerializer(serializers.Serializer):
 class IapLinkInputSerializer(serializers.Serializer):
     version = serializers.IntegerField(min_value=1)
     session = serializers.IntegerField()
+
+
+class IapHandoverInputSerializer(serializers.Serializer):
+    version = serializers.IntegerField(min_value=1)
+    held_on = serializers.DateField()
+    attendee_count = serializers.IntegerField(min_value=0)
+    file = serializers.FileField()
+    notes = serializers.CharField(required=False, allow_blank=True)
+    confirm_distinct = serializers.BooleanField(required=False, default=False)

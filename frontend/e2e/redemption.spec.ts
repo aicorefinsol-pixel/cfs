@@ -9,8 +9,8 @@ import { ACTION_BUTTONS, as, businessDate, chip, CLIENT_NAME, istToday } from ".
  * on :5173. It never touches a development or production database. The scenarios run in order and
  * share the records they create; each user signs in in their own browser context.
  *
- * Repeatable: the reference and the proposed AUM are derived from the new request's number, so the
- * suite can run again on the same database after a complete run (the earlier run's records stay).
+ * Repeatable: the reference is derived from the new request's number, so the suite can run again on
+ * the same database after a complete run (the earlier run's records stay).
  *
  * Retry-safe: on CI a failure retries the WHOLE serial chain from A on the same database, so an
  * interrupted earlier attempt can leave its own verified redemption (still counted in the client's
@@ -20,11 +20,10 @@ import { ACTION_BUTTONS, as, businessDate, chip, CLIENT_NAME, istToday } from ".
  * resolve.
  *
  * A review an interrupted attempt left open blocks a new one (one open review per client). C resumes
- * it instead, but only once it is PROVEN to be this journey's own: the journey writes REVIEW_MARKER into
- * the round's reviewer notes the moment it creates a review, and a review is reused only if it is on
- * this suite's client, proposed by its RM and carries the marker (or is still the untouched empty draft
- * of the instant between creation and marking). A submitted one goes back through the normal
- * governance path: the Admin returns it with a reason and a suggestion, and the RM starts a correction.
+ * it only when it can prove this journey owns it: a submitted Summary carries REVIEW_MARKER in its
+ * reason, a draft can carry this journey's item declaration, or it is still the untouched empty draft
+ * between creation and the first declaration. A submitted one goes back through normal governance:
+ * the Admin returns it with a reason, and the RM starts a correction.
  *
  * Roles: rm1 owns the client; ops1 approves, ops2 records, ops3 verifies (three different people, so
  * no single-person exception is involved); admin accepts the portfolio review.
@@ -33,8 +32,7 @@ let REFERENCE = ""; // "UTR E2E-<request number>": unique per run, set in scenar
 const AMOUNT = "100000";
 const EXECUTED = "40000";
 const EVIDENCE = "E2E call note 1";
-let AUM = ""; // 4,400,000 + 1,000 x the request number: a value this run alone proposes
-let AUM_TEXT = ""; // as the screens print it (en-IN grouping)
+let officialAumBefore: string[] = []; // AUM row cells; a Nothing Changes review must leave them unchanged
 
 test.describe.configure({ mode: "serial" });
 
@@ -52,6 +50,11 @@ const rupees = (n: number) => new Intl.NumberFormat("en-IN", { style: "currency"
 const redemptions = (n: number) => `${n} verified redemption${n === 1 ? "" : "s"}`;
 /** A reference matched exactly: "UTR E2E-1" must not also match "UTR E2E-12". */
 const exactRef = (reference: string) => new RegExp(`${reference}(?!\\d)`);
+
+async function expectAumUnchanged(page: Page) {
+  const aumRow = page.getByRole("table", { name: "Portfolio values" }).getByRole("row", { name: /AUM/ });
+  await expect(aumRow.getByRole("cell")).toHaveText(officialAumBefore);
+}
 
 /** The client's verified redemption outflows over EXACTLY the window the review's Client Context panel
  * counts by default: its last 12 months, from `monthsBack(istToday(), 12)` to `istToday()`, both days
@@ -79,7 +82,7 @@ const OPEN_REVIEW = ["DRAFT", "SUBMITTED", "RECOMMENDED", "RETURNED"];
 
 interface ReviewFacts {
   id: number; client: number; status: string; proposer_name: string;
-  revisions: { status: string; notes: string; lines: unknown[] }[];
+  revisions: { status: string; notes: string; lines: unknown[]; summary?: { reason?: string } | null }[];
 }
 
 async function getJson<T>(page: Page, path: string): Promise<T> {
@@ -96,23 +99,35 @@ async function journeyOpenReview(page: Page, client: string): Promise<ReviewFact
   if (open.length === 0) return null;
   expect(open, "the server allows one open review per client").toHaveLength(1);
   const review = await getJson<ReviewFacts>(page, `/api/v1/clients/reviews/${open[0].id}/`);
-  const items = await getJson<{ items: { declared: boolean }[] }>(page, `/api/v1/redemptions/reviews/${review.id}/items/`);
-  const marked = review.revisions.some((r) => r.notes.includes(REVIEW_MARKER));
+  const items = await getJson<{ items: { reference: string; declared: boolean }[] }>(
+    page, `/api/v1/redemptions/reviews/${review.id}/items/`
+  );
+  const marked = review.revisions.some((r) => r.notes.includes(REVIEW_MARKER)
+    || Boolean(r.summary?.reason?.includes(REVIEW_MARKER)));
+  const journeyReferences = [REFERENCE, ...earlierPending];
+  const declaredByJourney = items.items.some((item) => item.declared && journeyReferences.includes(item.reference));
   const untouched = review.status === "DRAFT" && review.revisions.length === 1 && review.revisions[0].lines.length === 0
-    && !review.revisions[0].notes && !items.items.some((i) => i.declared);
-  if (String(review.client) !== client || review.proposer_name !== RM1_NAME || !(marked || untouched)) {
+    && !review.revisions[0].notes && !review.revisions[0].summary?.reason && !items.items.some((i) => i.declared);
+  if (String(review.client) !== client || review.proposer_name !== RM1_NAME || !(marked || declaredByJourney || untouched)) {
     throw new Error(`Review #${review.id} is open on client ${client} but is not provably this E2E journey's own `
-      + `(proposer ${review.proposer_name}, marked ${marked}); it is left untouched.`);
+      + `(proposer ${review.proposer_name}, marked ${marked}, declared ${declaredByJourney}); it is left untouched.`);
   }
   return review;
 }
 
-/** Marks the open draft round as this journey's (idempotent) and waits until the server has it. */
-async function markJourneyReview(page: Page, review: string) {
-  await page.getByLabel("Notes for the reviewers (optional)").fill(REVIEW_MARKER);
-  await page.getByRole("button", { name: "Save draft" }).click();
-  await expect.poll(async () => (await getJson<ReviewFacts>(page, `/api/v1/clients/reviews/${review}/`))
-    .revisions.find((r) => r.status === "DRAFT")?.notes ?? "").toContain(REVIEW_MARKER);
+/** Prepares the current Summary draft; its reason (including the ownership marker) persists on submit. */
+async function prepareJourneyReview(page: Page) {
+  const proposal = page.getByRole("region", { name: "Proposed Changes" });
+  await proposal.getByRole("checkbox", { name: /Nothing changes/ }).check();
+  await proposal.getByLabel(/Date – As of/).fill(istToday());
+  await proposal.getByLabel(/Reason for Nothing Changes/).fill(
+    `${REVIEW_MARKER}: The verified redemption is reconciled; no further portfolio changes are proposed.`
+  );
+  await proposal.getByLabel("Attachment").setInputFiles({
+    name: "e2e-redemption-support.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n"),
+  });
 }
 
 test("A. the RM creates and submits a request; Operations approves it", async ({ browser }) => {
@@ -131,8 +146,6 @@ test("A. the RM creates and submits a request; Operations approves it", async ({
     await expect(page).toHaveURL(/\/redemptions\/requests\/\d+$/);
     requestId = idFrom(page.url(), /requests\/(\d+)/);
     REFERENCE = `UTR E2E-${requestId}`;
-    AUM = String(4_400_000 + Number(requestId) * 1000);
-    AUM_TEXT = Number(AUM).toLocaleString("en-IN");
     await expect(chip(page, "Awaiting approval")).toBeVisible();
     await expect(page.getByText("This request is waiting for Operations approval.")).toBeVisible();
     await expect(page.getByRole("region", { name: "History" })).toContainText("Request submitted");
@@ -235,8 +248,9 @@ test("C. the RM declares the item in a portfolio review; the Admin's approval co
     await page.getByRole("row", { name: new RegExp(CLIENT_NAME) }).getByRole("button", { name: "Open" }).click();
     clientId = idFrom(page.url(), /clients\/(\d+)/);
     await page.getByRole("tab", { name: /Portfolio/ }).click();
-    // this run's AUM has not been applied yet: only an Admin's acceptance will do that
-    await expect(page.getByRole("table", { name: "Portfolio values" }).getByRole("row", { name: /AUM/ })).not.toContainText(AUM_TEXT);
+    // The redemption is a recorded outflow, not an automatic portfolio-value deduction.
+    const aumRow = page.getByRole("table", { name: "Portfolio values" }).getByRole("row", { name: /AUM/ });
+    officialAumBefore = await aumRow.getByRole("cell").allInnerTexts();
     const earlier = await journeyOpenReview(page, clientId);
     if (earlier === null) {
       // The IST business-date boundary: at 00:30 IST the browser's UTC date is still the previous day.
@@ -260,7 +274,10 @@ test("C. the RM declares the item in a portfolio review; the Admin's approval co
           await admin.getByRole("button", { name: "Return for changes" }).click();
           const dialog = admin.getByRole("dialog");
           await dialog.getByLabel(/Reason for returning/).fill("E2E retry: the interrupted round is redone");
-          await dialog.getByLabel(/Suggested correction for/).first().fill("Propose this run's value");
+          // Summary reviews are returned with a reason only; the older metric-line flow also needs a suggestion.
+          if (!earlier.revisions.some((revision) => Boolean(revision.summary))) {
+            await dialog.getByLabel(/Suggested correction for/).first().fill("Propose this run's value");
+          }
           await dialog.getByRole("button", { name: "Return for changes" }).click();
           await expect(dialog).toHaveCount(0);
         });
@@ -270,7 +287,7 @@ test("C. the RM declares the item in a portfolio review; the Admin's approval co
         await page.getByRole("button", { name: "Start a correction" }).click();
       }
     }
-    await markJourneyReview(page, reviewId);
+    await prepareJourneyReview(page);
 
     // the redemption item appears with its category, date, amount and reference
     const section = page.getByRole("region", { name: "Redemption portfolio updates" });
@@ -295,13 +312,10 @@ test("C. the RM declares the item in a portfolio review; the Admin's approval co
       await expect(leftover.getByText("Declared on this round")).toBeVisible();
     }
 
-    // the normal proposal: the official AUM changes only if an Admin accepts it
-    const aum = page.getByRole("group", { name: "Proposal for AUM" });
-    await aum.getByRole("checkbox").check();
-    await aum.getByLabel(/Amount/).fill(AUM);
-    await aum.getByLabel(/Reason for AUM/).fill("Client redeemed part of the holding");
-    await aum.getByLabel("Evidence reference").fill(EVIDENCE);
-    await page.getByRole("button", { name: "Submit to the Admin…" }).click();
+    // Submit a Nothing Changes summary: Admin acceptance covers the declared redemption without
+    // inventing a portfolio-value change. The marker is persisted in the submitted summary reason.
+    await page.getByRole("region", { name: "Proposed Changes" })
+      .getByRole("button", { name: "Submit to the Admin…" }).click();
     await page.getByRole("dialog", { name: "Submit this proposal?" }).getByRole("button", { name: "Submit" }).click();
     await expect(chip(page, /Submitted/)).toBeVisible();
     // submitted: the declaration is read-only at once (no reload), with its evidence still shown
@@ -328,7 +342,7 @@ test("C. the RM declares the item in a portfolio review; the Admin's approval co
     await expect(submitted).toContainText(`Evidence: ${EVIDENCE}`);
     await page.getByRole("button", { name: "Accept", exact: true }).click();
     const dialog = page.getByRole("dialog");
-    await dialog.getByLabel(/Reason for accepting/).fill("Reviewed against the statement");
+    await dialog.getByLabel(/Remarks/).fill("Reviewed against the statement");
     await dialog.getByRole("button", { name: "Accept", exact: true }).click();
     await expect(chip(page, /^Accepted$/)).toBeVisible();
   });
@@ -343,7 +357,7 @@ test("C. the RM declares the item in a portfolio review; the Admin's approval co
     await expect(chip(page, /^Resolved$/)).toBeVisible();
     await page.goto(`/clients/${clientId}`);
     await page.getByRole("tab", { name: /Portfolio/ }).click();
-    await expect(page.getByRole("table", { name: "Portfolio values" }).getByRole("row", { name: /AUM/ })).toContainText(AUM_TEXT);
+    await expectAumUnchanged(page);
   });
 });
 
@@ -370,7 +384,7 @@ test("D. a void after coverage opens a correction and leaves the approved review
     await expect(outflows).toContainText("Coverage: Recorded for the whole period");
     await page.goto(`/clients/${clientId}`);
     await page.getByRole("tab", { name: /Portfolio/ }).click();
-    await expect(page.getByRole("table", { name: "Portfolio values" }).getByRole("row", { name: /AUM/ })).toContainText(AUM_TEXT);
+    await expectAumUnchanged(page);
     // the original update stays resolved with its covered item; a separate correction is open
     await page.goto(`/portfolio-updates/${obligationId}`);
     await expect(chip(page, /^Resolved$/)).toBeVisible();

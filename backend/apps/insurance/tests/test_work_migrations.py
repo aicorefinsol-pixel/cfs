@@ -18,10 +18,10 @@ SCHEMA_ONLY = {
 # the merge migrations and the append-only corrections that came after the PR #10 leaves.
 LEAVES = {
     "accounts": "0032_merge_20261215_0851",
-    "clients": "0010_alter_client_options",
-    "crm": "0008_merge_0006_transaction_intake_0007_pipeline_lifecycle",
-    "insurance": "0018_merge_20261215_0851",
-    "leads": "0009_restore_internal_entry_source_width",
+    "clients": "0011_portfolio_review_summary",
+    "crm": "0010_appointment_not_held_reschedule_chain",
+    "insurance": "0019_insurance_type_set_health_general_life_other",
+    "leads": "0010_organization_name",
     "notifications": "0013_restore_insurance_work_kinds",
 }
 # The PR #10 migrations those leaves build on: each is still in the history of its app's leaf.

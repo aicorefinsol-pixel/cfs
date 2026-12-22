@@ -38,6 +38,8 @@ WORK_MIGRATIONS = (
     "0016_crm_link_reuse_and_access",
     "0017_work_sweep_cursor",
     "0018_merge_20261215_0851",  # joins Insurance work and CFS ONE
+    # 19 Dec 2026: depends on 0018, so it is reversed with it (data-only, no-op reverse).
+    "0019_insurance_type_set_health_general_life_other",
 )
 WORK_TABLES = ("insurance_work_item", "insurance_crm_link", "insurance_work_event")
 

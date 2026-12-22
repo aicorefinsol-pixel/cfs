@@ -45,6 +45,7 @@ def payload():
     def _p(**kw):
         base = {
             "name": "Asha Verma",
+            "organization_name": "Verma Exports",
             "phone": "+91 98765 43210",
             "source": "META_ADS",
             "source_detail": CANARY,

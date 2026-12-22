@@ -113,95 +113,21 @@ describe("My schedule (RM, P3/P4)", () => {
   });
 });
 
-describe("Scheduled IAPs (P4)", () => {
+describe("Scheduled IAPs (P4, changed Dec 2026)", () => {
   const PLAN: IapScheduled = { id: 21, iap: 4, company: "Acme Hospital", starts_at: toIstIso(istDate(new Date(Date.now() - DAY)), "15:00"),
     ends_at: toIstIso(istDate(new Date(Date.now() - DAY)), "17:00"), topic: "Retirement planning", venue: "Auditorium", mode: "IN_PERSON",
     expected_attendees: 40, notes: "", status: "SCHEDULED", cancel_reason: "", filed_session: null, created_at: "2026-10-20T10:00:00Z", version: 3 };
 
-  it("records the completed session through the filing endpoint", async () => {
-    const posts: unknown[] = [];
+  it("offers the attendance-sheet handover as the only way to submit a scheduled session (the old record action is gone)", async () => {
     server.use(RM(),
       http.get("*/api/v1/crm/options/", () => HttpResponse.json({ product_categories: [], activity_kinds: [], meeting_modes: [], iap_types: [], iap_steps: [], iap_min_attendees: 5 })),
       http.get("*/api/v1/crm/iaps/", () => HttpResponse.json(page([]))),
-      http.get("*/api/v1/crm/iap-schedule/", () => HttpResponse.json([PLAN])),
-      http.post("*/api/v1/crm/iap-schedule/21/file/", async ({ request }) => { posts.push(await request.json()); return HttpResponse.json({ ...PLAN, status: "FILED" }); }));
+      http.get("*/api/v1/crm/iap-schedule/", () => HttpResponse.json([PLAN])));
     renderApp("/crm/iaps");
     await userEvent.click(await screen.findByRole("tab", { name: "Scheduled IAPs" }));
     const table = await screen.findByRole("table", { name: "Scheduled IAP sessions" });
-    await userEvent.click(await within(table).findByRole("button", { name: "Record completed session" }));
-    const dialog = within(await screen.findByRole("dialog"));
-    expect(dialog.getByLabelText(/Actual attendees/)).toHaveValue("40"); // prefilled, editable
-    await userEvent.clear(dialog.getByLabelText(/Actual attendees/));
-    await userEvent.type(dialog.getByLabelText(/Actual attendees/), "37");
-    await userEvent.type(dialog.getByLabelText(/Attendance evidence/), "Signed sheet");
-    await userEvent.type(dialog.getByLabelText(/Lead list evidence/), "Leads");
-    await userEvent.click(dialog.getByRole("button", { name: "File session" }));
-    await waitFor(() => expect(posts).toEqual([{ version: 3, held_on: istDate(PLAN.starts_at), attendee_count: 37,
-      attendance_evidence_ref: "Signed sheet", lead_list_evidence_ref: "Leads", notes: "" }]));
-  });
-});
-
-describe("Scheduled IAPs: sessions already filed that day (review M1, P6)", () => {
-  const PLAN2: IapScheduled = { id: 22, iap: 4, company: "Acme Hospital", starts_at: toIstIso(istDate(new Date(Date.now() - DAY)), "15:00"),
-    ends_at: toIstIso(istDate(new Date(Date.now() - DAY)), "17:00"), topic: "", venue: "", mode: "IN_PERSON", expected_attendees: 30,
-    notes: "", status: "SCHEDULED", cancel_reason: "", filed_session: null, created_at: "2026-10-20T10:00:00Z", version: 1 };
-  const SAME_DAY = { code: "iap_same_day_session_filed", fields: { same_day_sessions: ["9", "11"] },
-    message: "Session(s) 9, 11 of this IAP held on that day were already filed without a plan." };
-
-  async function fileFromTheDialog(fileReply: (body: Record<string, unknown>) => Response, links: unknown[], files: Record<string, unknown>[]) {
-    server.use(RM(),
-      http.get("*/api/v1/crm/options/", () => HttpResponse.json({ product_categories: [], activity_kinds: [], meeting_modes: [], iap_types: [], iap_steps: [], iap_min_attendees: 5 })),
-      http.get("*/api/v1/crm/iaps/", () => HttpResponse.json(page([]))),
-      http.get("*/api/v1/crm/iap-schedule/", () => HttpResponse.json([PLAN2])),
-      http.post("*/api/v1/crm/iap-schedule/22/file/", async ({ request }) => {
-        const body = await request.json() as Record<string, unknown>; files.push(body); return fileReply(body); }),
-      http.post("*/api/v1/crm/iap-schedule/22/link/", async ({ request }) => { links.push(await request.json()); return HttpResponse.json({ ...PLAN2, status: "FILED" }); }));
-    renderApp("/crm/iaps");
-    await userEvent.click(await screen.findByRole("tab", { name: "Scheduled IAPs" }));
-    const table = await screen.findByRole("table", { name: "Scheduled IAP sessions" });
-    await userEvent.click(await within(table).findByRole("button", { name: "Record completed session" }));
-    const dialog = within(await screen.findByRole("dialog"));
-    await userEvent.type(dialog.getByLabelText(/Attendance evidence/), "Sheet batch 2");
-    await userEvent.type(dialog.getByLabelText(/Lead list evidence/), "Leads");
-    await userEvent.click(dialog.getByRole("button", { name: "File session" }));
-    return dialog;
-  }
-
-  it("links the plan to the session it was", async () => {
-    const links: unknown[] = []; const files: Record<string, unknown>[] = [];
-    const dialog = await fileFromTheDialog(() => HttpResponse.json(SAME_DAY, { status: 409 }), links, files);
-    await userEvent.click(await dialog.findByRole("button", { name: "Link this plan to session 11" }));
-    await waitFor(() => expect(links).toEqual([{ version: 1, session: 11 }]));
-    expect(files).toHaveLength(1);
-  });
-
-  it("files a different batch after the RM confirms it", async () => {
-    const links: unknown[] = []; const files: Record<string, unknown>[] = [];
-    const dialog = await fileFromTheDialog((body) => body.confirm_distinct
-      ? HttpResponse.json({ ...PLAN2, status: "FILED", filed_session: 12 }) : HttpResponse.json(SAME_DAY, { status: 409 }), links, files);
-    expect(await dialog.findByText(/Session\(s\) 9, 11 of this IAP/)).toBeInTheDocument();
-    await userEvent.click(dialog.getByRole("button", { name: "It was a different session – file it" }));
-    await waitFor(() => expect(files.map((f) => f.confirm_distinct)).toEqual([undefined, true]));
-    expect(links).toEqual([]);
-  });
-
-  it("never offers to file the same attendance sheet twice", async () => {
-    const links: unknown[] = []; const files: Record<string, unknown>[] = [];
-    const dialog = await fileFromTheDialog(() => HttpResponse.json({ code: "iap_session_duplicate",
-      message: "This attendance sheet is already filed for this IAP on that day (session 9). That session is already linked to another plan.",
-      fields: { existing_session: ["9"] } }, { status: 409 }), links, files);
-    expect(await dialog.findByText(/already filed for this IAP/)).toBeInTheDocument();
-    expect(dialog.queryByRole("button", { name: /It was a different session/ })).not.toBeInTheDocument();
-    expect(dialog.queryByRole("button", { name: /Link this plan/ })).not.toBeInTheDocument();
-  });
-
-  it("offers the link when the duplicate session has no plan yet", async () => {
-    const links: unknown[] = []; const files: Record<string, unknown>[] = [];
-    const dialog = await fileFromTheDialog(() => HttpResponse.json({ code: "iap_session_duplicate",
-      message: "This attendance sheet is already filed for this IAP on that day (session 9). If this plan was that session, link the plan to it.",
-      fields: { existing_session: ["9"], linkable_session: ["9"] } }, { status: 409 }), links, files);
-    await userEvent.click(await dialog.findByRole("button", { name: "Link this plan to session 9" }));
-    await waitFor(() => expect(links).toEqual([{ version: 1, session: 9 }]));
-    expect(dialog.queryByRole("button", { name: /It was a different session/ })).not.toBeInTheDocument();
+    expect(await within(table).findByRole("button", { name: "Submit attendance sheet" })).toBeInTheDocument();
+    expect(within(table).queryByRole("button", { name: "Record completed session" })).not.toBeInTheDocument();
+    expect(within(table).getByRole("button", { name: "Reschedule / cancel" })).toBeInTheDocument();
   });
 });

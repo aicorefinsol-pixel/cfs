@@ -81,10 +81,10 @@ describe("Scheduled IAPs: status tabs with counts (P7)", () => {
     const tabs = await screen.findByRole("tablist", { name: "Scheduled IAP status" });
     expect(await within(tabs).findByRole("tab", { name: "Scheduled (2)" })).toHaveAttribute("aria-selected", "true");
     const summary = screen.getByRole("region", { name: "Scheduled IAP summary" });
-    expect(tile(summary, "Ready to record: 1")).toBeInTheDocument();
+    expect(tile(summary, "Ready to submit: 1")).toBeInTheDocument();
     expect(tile(summary, "Upcoming: 1")).toBeInTheDocument();
     const table = screen.getByRole("table", { name: "Scheduled IAP sessions" });
-    expect(within(table).getByText("Ready to record")).toBeInTheDocument();
+    expect(within(table).getByText("Ready to submit")).toBeInTheDocument();
     expect(within(table).queryByText("Co 3")).not.toBeInTheDocument();
     await userEvent.click(within(tabs).getByRole("tab", { name: "Held and filed (1)" }));
     expect(await within(table).findByText("Co 3")).toBeInTheDocument();

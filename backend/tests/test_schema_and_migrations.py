@@ -40,7 +40,11 @@ LATER_MIGRATIONS = {
         "0024_alter_kpiweightversion_options",
         "0025_restore_hr_permission_labels",  # restores the 0020 wording that 0024 reverted
     ],
-    "clients": ["0009_client_intake", "0010_alter_client_options"],  # RM Add Client
+    "clients": [
+        "0009_client_intake",
+        "0010_alter_client_options",  # RM Add Client
+        "0011_portfolio_review_summary",  # RM Portfolio Review Summary (Dec 2026)
+    ],
 }
 
 

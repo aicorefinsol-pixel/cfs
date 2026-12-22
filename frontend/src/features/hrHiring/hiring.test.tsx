@@ -45,12 +45,12 @@ describe("HR Hiring navigation and roles", () => {
     expect(within(nav).getByRole("link", { name: "SLA reason review" })).toBeInTheDocument();
     expect(within(nav).queryByRole("link", { name: "H10 hiring matrix" })).not.toBeInTheDocument();
   });
-  it("Admin sees requirements management and the matrix; a plain Employee has no entry", async () => {
+  it("Admin sees requirements management; the matrix entry is hidden from the Admin menu (hide only)", async () => {
     serve("Admin", { is_hr: false, is_admin: true, can_read_all: true }, [REQ()]);
     renderApp("/hr-hiring");
     const nav = await screen.findByRole("navigation");
     expect(await within(nav).findByRole("link", { name: "Hiring requirements" })).toBeInTheDocument();
-    expect(within(nav).getByRole("link", { name: "H10 hiring matrix" })).toBeInTheDocument();
+    expect(within(nav).queryByRole("link", { name: "H10 hiring matrix" })).not.toBeInTheDocument();
   });
   it("an Employee has no hiring navigation", async () => {
     server.use(signedInAs("Employee"));

@@ -54,6 +54,7 @@ from .models import (
     PortfolioReview,
     PortfolioReviewDecision,
     PortfolioReviewRevision,
+    PortfolioReviewSummary,
     PortfolioSnapshotValue,
     PortfolioValue,
     PremiumFrequency,
@@ -866,6 +867,7 @@ def return_review(
     _refuse_product_proposal(review)
     _check_version(review, version)
     reason = _text(reason, "reason", "Give the reason for returning it.")
+    summary_review = is_summary_review(review)
     comments = {}
     for metric, text in (field_comments or {}).items():
         if metric not in PortfolioMetric.values or not isinstance(text, str):
@@ -874,12 +876,14 @@ def return_review(
             )
         if text.strip():
             comments[metric] = text.strip()[:1000]
-    if not comments:
+    if not comments and not summary_review:
         raise FieldValidationError(
             fields={"field_comments": ["Suggest a correction for each metric that needs changing."]}
         )
-    recommendation = (recommendation or "").strip() or "Corrections suggested for: " + ", ".join(
-        sorted(comments)
+    # A summary submission has no metric lines: the reason IS the correction request, and the
+    # RM sees it and resubmits (the rejected round, its reason and its attachment are kept).
+    recommendation = (recommendation or "").strip() or (
+        reason if summary_review else "Corrections suggested for: " + ", ".join(sorted(comments))
     )
     _decision(
         review,
@@ -1002,6 +1006,7 @@ def decide_review(
         from apps.redemptions import portfolio_updates
 
         portfolio_updates.on_review_approved(actor=actor, review=review)
+        ensure_ops_task(actor=actor, review=review)  # summary + genuine change only; idempotent
     ClientEvent.objects.create(
         client=review.client,
         action=f"review.{decision.lower()}",
@@ -1068,3 +1073,196 @@ def is_stale(review) -> bool:
     return (
         revision is not None and portfolio_version(review.client) != revision.base_portfolio_version
     )
+
+
+# --- 19 Dec 2026: the simplified summary submission (Date - As of, Reason, Attachment) ---------
+
+SUMMARY_MAX_BYTES = 10 * 1024 * 1024
+SUMMARY_EXTENSIONS = (".pdf", ".png", ".jpg", ".jpeg", ".xlsx", ".xls", ".csv", ".docx", ".doc")
+OPS_DEPARTMENT_CODE = "OPS"
+
+
+def revision_summary(revision):
+    return getattr(revision, "summary", None) if revision is not None else None
+
+
+def is_summary_review(review) -> bool:
+    revision = latest_revision(review, submitted=True)
+    return revision is not None and revision_summary(revision) is not None
+
+
+def _clean_attachment(upload):
+    if upload is None:
+        raise FieldValidationError(fields={"attachment": ["Attach the supporting document."]})
+    name = (getattr(upload, "name", "") or "").strip()
+    if not name.lower().endswith(SUMMARY_EXTENSIONS):
+        raise FieldValidationError(
+            fields={"attachment": ["Attach a PDF, image, Excel, CSV or Word file."]}
+        )
+    if upload.size > SUMMARY_MAX_BYTES:
+        raise FieldValidationError(fields={"attachment": ["The file is larger than 10 MB."]})
+    if upload.size == 0:
+        raise FieldValidationError(fields={"attachment": ["The file is empty."]})
+    return name[-200:]
+
+
+@transaction.atomic
+def submit_summary(
+    *,
+    actor,
+    review_id: int,
+    version: int,
+    as_of_date,
+    reason: str,
+    attachment,
+    nothing_changes: bool = False,
+) -> PortfolioReview:
+    """Submit the actor's DRAFT revision as a summary: Date - As of, Reason and Attachment are all
+    mandatory, for a proposed change AND for Nothing Changes. Official values do not change; the
+    Admin accepts or returns it (return needs a reason). A returned review is corrected through
+    revise_review (a new revision) and resubmitted here: earlier submissions stay."""
+    review = _locked_review(actor, review_id)
+    client = _editable_client(actor, review.client_id)
+    if review.status not in (ReviewStatus.DRAFT, ReviewStatus.RETURNED):
+        raise ReviewStateError()
+    from . import kyc_gate
+
+    kyc_gate.require_kyc(client, kyc_gate.PORTFOLIO_REVIEW_SUBMIT)
+    _check_version(review, version)
+    draft = _owned_draft(actor, review)
+    _refuse_product_proposal(draft)
+    errors = {}
+    if as_of_date is None:
+        errors["as_of_date"] = ["Enter the date this information is as of."]
+    elif as_of_date > timezone.localdate():
+        errors["as_of_date"] = ["The as-of date cannot be in the future."]
+    reason = (reason or "").strip()
+    if not reason:
+        errors["reason"] = ["Give the reason."]
+    if errors:
+        raise FieldValidationError(fields=errors)
+    filename = _clean_attachment(attachment)
+    if draft.lines.exists():
+        raise FieldValidationError(
+            fields={"lines": ["A summary submission carries no value lines."]}
+        )
+    now = timezone.now()
+    PortfolioReviewSummary.objects.create(
+        revision=draft,
+        as_of_date=as_of_date,
+        reason=reason[:4000],
+        nothing_changes=bool(nothing_changes),
+        attachment=attachment,
+        attachment_name=filename,
+        created_by=actor,
+    )
+    draft.confirms_no_change = bool(nothing_changes)
+    draft.notes = reason[:4000]
+    review.notes = reason[:4000]
+    _record_takeover(actor, review, draft)
+    draft.status, draft.submitted_by, draft.submitted_at = RevisionStatus.SUBMITTED, actor, now
+    draft.base_portfolio_version = portfolio_version(client)
+    draft.save()
+    review.status, review.submitted_by, review.submitted_at = ReviewStatus.SUBMITTED, actor, now
+    review.version += 1
+    review.save()
+    _event(
+        review,
+        "review.summary_submitted",
+        actor,
+        changes={
+            "revision": draft.number,
+            "nothing_changes": bool(nothing_changes),
+            "as_of_date": as_of_date.isoformat(),
+            "attachment": filename,
+        },
+        audit_new={"status": ReviewStatus.SUBMITTED, "revision": draft.number},
+    )
+    return review
+
+
+def _ops_assignee():
+    """The active Operations employee (with an active login) holding the fewest open tasks; ties
+    go to the lowest id, so the choice is stable. None when Operations has nobody eligible."""
+    from django.db.models import Count
+
+    from apps.org.models import Employee
+
+    qs = (
+        Employee.objects.filter(
+            is_active=True, user__is_active=True, department__code=OPS_DEPARTMENT_CODE
+        )
+        .annotate(
+            open_tasks=Count(
+                "assigned_tasks",
+                filter=~models_Q(assigned_tasks__status__in=["COMPLETED", "CANCELLED", "CLOSED"]),
+            )
+        )
+        .order_by("open_tasks", "id")
+    )
+    return qs.first()
+
+
+def ensure_ops_task(*, actor, review) -> object | None:
+    """Create the ONE Operations task of an approved summary that proposes a genuine change.
+    Idempotent (the summary row is locked and carries the task), never created for Nothing
+    Changes, and never before the Admin approved. When Operations has nobody eligible the approval
+    still stands and the summary records why; calling this again later creates the task."""
+    if review.status != ReviewStatus.APPROVED:
+        return None
+    revision = latest_revision(review, submitted=True)
+    summary = (
+        PortfolioReviewSummary.objects.select_for_update().filter(revision=revision).first()
+        if revision is not None
+        else None
+    )
+    if summary is None or summary.nothing_changes:
+        return None
+    if summary.ops_task_id is not None:
+        return summary.ops_task
+    assignee = _ops_assignee()
+    if assignee is None:
+        summary.ops_task_note = "Operations has no eligible employee; create the task again."
+        summary.save(update_fields=["ops_task_note"])
+        return None
+    from apps.tasks.models import TaskPriority, TaskType
+    from apps.tasks.services import _create_task_record
+
+    client = review.client
+    task = _create_task_record(
+        actor=actor,
+        fields={
+            "title": f"Portfolio change approved - {client.name} ({client.client_code}) - "
+            f"review #{review.pk}",
+            "description": (
+                f"Client: {client.name} ({client.client_code}).\n"
+                f"Approved portfolio review: #{review.pk} (round {revision.number}), approved on "
+                f"{review.decided_at:%d %b %Y}.\n"
+                f"As of: {summary.as_of_date:%d %b %Y}.\n"
+                f"Reason: {summary.reason}\n"
+                f"Attachment: {summary.attachment_name} (open the review to download it).\n"
+                f"Approval reference: portfolio-review-{review.pk}-r{revision.number}."
+            ),
+            "task_type": TaskType.ADHOC,
+            "priority": TaskPriority.MEDIUM,
+            "department": assignee.department,
+            "category": None,
+            "assigned_to": assignee,
+            "received_at": None,
+            "received_at_source": None,
+            "acknowledgment_required": False,
+            "verification_required": False,
+            "template": None,
+            "trigger_at": None,
+        },
+        audit_extra={
+            "source": "portfolio_review_summary",
+            "review_id": review.pk,
+            "summary_id": summary.pk,
+        },
+    )
+    summary.ops_task = task
+    summary.ops_task_note = ""
+    summary.save(update_fields=["ops_task", "ops_task_note"])
+    _event(review, "review.ops_task_created", actor, changes={"task": task.pk})
+    return task

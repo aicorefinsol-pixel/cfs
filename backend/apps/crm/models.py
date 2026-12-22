@@ -776,6 +776,9 @@ class AppointmentStatus(models.TextChoices):
     SCHEDULED = "SCHEDULED", "Scheduled"
     COMPLETED = "COMPLETED", "Completed"
     CANCELLED = "CANCELLED", "Cancelled"
+    # 19 Dec 2026: the meeting did not take place and was moved to a new date. The row is kept as
+    # history (never completed, never deleted); the new booking points back to it.
+    NOT_HELD = "NOT_HELD", "Did not happen (rescheduled)"
 
 
 class RmAppointment(models.Model):
@@ -804,6 +807,10 @@ class RmAppointment(models.Model):
         max_length=10, choices=AppointmentStatus.choices, default=AppointmentStatus.SCHEDULED
     )
     cancel_reason = models.TextField(blank=True, default="")
+    # The previous booking this one replaces (a meeting that did not happen); chain = history.
+    rescheduled_from = models.OneToOneField(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="rescheduled_to"
+    )
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
@@ -868,6 +875,11 @@ class IapScheduledSession(models.Model):
     filed_session = models.OneToOneField(
         IapSession, null=True, blank=True, on_delete=models.PROTECT, related_name="scheduled_as"
     )
+    # Dec 2026: the Digital Marketing "Prepare IAP Pamphlet" task created when the session was
+    # scheduled (date confirmed). One per scheduled session; never created twice.
+    dm_task = models.OneToOneField(
+        "tasks.Task", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
@@ -901,3 +913,44 @@ class IapScheduledSession(models.Model):
 
     def __str__(self):
         return f"{self._meta.verbose_name} {self.pk}"
+
+
+def iap_handover_path(instance, filename):
+    import uuid
+    from pathlib import PurePath
+
+    extension = PurePath(filename or "").suffix.lower()
+    return f"crm-iap-handover/{uuid.uuid4().hex}{extension}"
+
+
+class IapHandover(models.Model):
+    """Dec 2026: the RM's handover of a held IAP session to Digital Marketing: the real attendance
+    sheet (a private file), who submitted it and when, and the R12 result worked out at that moment
+    by the existing R12 rules (nothing here is a second formula). One per scheduled session
+    (database-unique), so a retry or a double click can never hand over or credit it twice."""
+
+    scheduled_session = models.OneToOneField(
+        IapScheduledSession, on_delete=models.PROTECT, related_name="handover"
+    )
+    session = models.OneToOneField(IapSession, on_delete=models.PROTECT, related_name="handover")
+    file = models.FileField(upload_to=iap_handover_path, max_length=200)
+    original_filename = models.CharField(max_length=255)
+    size_bytes = models.PositiveIntegerField()
+    sha256 = models.CharField(max_length=64)
+    submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    submitted_at = models.DateTimeField(auto_now_add=True)
+    # R12 at submission (read from the existing R12 rule and KRA preview; the official score is
+    # still finalised in the monthly review).
+    r12_counts = models.BooleanField(default=False)
+    r12_reason = models.CharField(max_length=300, blank=True, default="")
+    r12_snapshot = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        db_table = "crm_iap_handover"
+        default_permissions = ()
+        ordering = ["-submitted_at", "-id"]
+
+    def __str__(self):
+        return f"IAP handover {self.pk} (scheduled session {self.scheduled_session_id})"

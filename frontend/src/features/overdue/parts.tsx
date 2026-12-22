@@ -29,6 +29,7 @@ const STATUS_COLOR: Record<OverdueStatus, "warning" | "info" | "success"> = {
   OPEN: "warning",
   REASON_SUBMITTED: "info",
   REVIEWED: "success",
+  CLARIFICATION_REQUIRED: "warning",
 };
 
 export function OverdueStatusChip({ status }: { status: OverdueStatus }) {

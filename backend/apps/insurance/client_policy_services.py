@@ -81,7 +81,7 @@ _NUMBER_ALLOWED = re.compile(r"^[A-Za-z0-9 ./\-]+$")
 _NUMBER_SQL_PATTERN = "[^A-Za-z0-9]"  # must stay identical to _NUMBER_STRIP
 MAX_TEXT = 2000
 DUPLICATES_SHOWN = 10
-BUCKETS = ("overdue", "today", "days_1_7", "days_8_15", "days_16_30", "days_30_plus")
+BUCKETS = ("overdue", "grace", "today", "days_1_7", "days_8_15", "days_16_30", "days_30_plus")
 
 # Renewal OUTCOME of the current term (3 Nov 2026), kept apart from the policy LIFECYCLE status:
 # - RENEWED: a new term was added (renew_policy); it then becomes the current term.
@@ -1350,7 +1350,11 @@ def bucket_filter(bucket: str, today: date) -> Q:
 
     expiry = "current_term__renewal_due"
     ranges = {
-        "overdue": Q(**{f"{expiry}__lt": today}),
+        # Dec 2026: overdue only after the type's grace (Life 30 days, Health 15); a renewal past
+        # its date but inside the grace sits in its own "grace" bucket, so no pending renewal is
+        # left out of the counts.
+        "overdue": renewal_dates.past_grace_q(today, expiry, "insurance_type"),
+        "grace": renewal_dates.in_grace_q(today, expiry, "insurance_type"),
         "today": Q(**{expiry: today}),
         "days_1_7": Q(
             **{

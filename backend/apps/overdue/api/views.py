@@ -19,7 +19,12 @@ from apps.core.serializers import ErrorSerializer
 from .. import perms, reports, selectors, services
 from ..filters import apply_filters
 from ..models import OverdueCause, OverdueStatus
-from .serializers import OverdueCaseSerializer, ReviewSerializer, SubmitReasonSerializer
+from .serializers import (
+    DecisionSerializer,
+    OverdueCaseSerializer,
+    ReviewSerializer,
+    SubmitReasonSerializer,
+)
 
 FILTERS = [
     OpenApiParameter("status", OpenApiTypes.STR, enum=list(OverdueStatus.values)),
@@ -114,6 +119,31 @@ class OverdueCaseViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, views
             version=data.validated_data["version"],
             cause=data.validated_data["cause"],
             remark=data.validated_data["remark"],
+        )
+        return Response(self._fresh(request, case))
+
+    @extend_schema(
+        request=DecisionSerializer,
+        responses={
+            200: OverdueCaseSerializer,
+            403: ErrorSerializer,
+            404: ErrorSerializer,
+            409: ErrorSerializer,
+            **_ERRORS,
+        },
+        summary="An eligible reviewer accepts, rejects or asks the employee to clarify",
+    )
+    @action(detail=True, methods=["post"])
+    def decide(self, request, pk=None):
+        data = DecisionSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        case = services.decide_case(
+            actor=request.user,
+            case=self.get_object(),
+            version=data.validated_data["version"],
+            decision=data.validated_data["decision"],
+            remark=data.validated_data.get("remark", ""),
+            cause=data.validated_data.get("cause", ""),
         )
         return Response(self._fresh(request, case))
 

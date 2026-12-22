@@ -290,6 +290,7 @@ def _create_lead(actor, event, p):
         "phone": p.phone_raw,
         "email": p.email,
         "city": "",
+        "organization_name": (event.org_name or "")[:150],
         "product_interest": "",
         "source": LeadSource.IAP,
         "source_detail": f"HR IAP: {event.org_name} ({event.actual_date:%d %b %Y})"[:200],

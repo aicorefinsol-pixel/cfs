@@ -58,7 +58,7 @@ describe("Business Leads: the one entry", () => {
     expect(await screen.findByRole("button", { name: "Create new lead" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Sent by me" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Received" })).toBeInTheDocument();
-    expect(screen.queryByRole("tab", { name: "All leads" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "All pipeline" })).not.toBeInTheDocument();
   });
 
   it("has one menu entry for the whole lead journey and no separate sourcing, prospects, lead-report or transaction entry for an RM", async () => {
@@ -69,7 +69,7 @@ describe("Business Leads: the one entry", () => {
     const labels = within(nav).getAllByRole("link").map((l) => l.textContent);
     // Dec 2026: an RM reaches Business leads through the one RM Workspace entry (no separate "Business leads" / "My leads").
     expect(labels.filter((l) => l === "Leads")).toHaveLength(1);
-    expect(labels).not.toContain("CFS Leads");
+    expect(labels).not.toContain("CFS Pipeline");
     expect(labels).not.toContain("My leads");
     for (const gone of ["Business sourcing", "Sent and received leads", "Lead reports", "Insurance Prospects", "Business transactions"]) expect(labels).not.toContain(gone);
     expect(within(nav).getByRole("link", { name: "Leads" })).toHaveAttribute("href", "/rm-workspace");
@@ -80,13 +80,27 @@ describe("Business Leads: the one entry", () => {
     serveLists([row()], seen);
     server.use(signedInAs("Relationship Manager"));
     renderApp("/business-leads?product=INSURANCE&view=received");
-    await screen.findByRole("table", { name: "CFS Leads" });
+    await screen.findByRole("table", { name: "Leads" });
     await waitFor(() => expect(seen.some((u) => u.searchParams.get("product") === "INSURANCE" && u.searchParams.get("view") === "received")).toBe(true));
   });
 });
 
 describe("Create new lead", () => {
   beforeEach(() => serveLists());
+
+  it("does not ask for or send Organization Name on the company-sourcing form", async () => {
+    const posted: Record<string, unknown>[] = [];
+    captureCreate(posted);
+    server.use(signedInAs("Employee"));
+    renderApp("/business-leads");
+    const dlg = await openCreate();
+    expect(dlg.queryByLabelText(/Organization name/)).not.toBeInTheDocument();
+    await pick(dlg, /Product/, "Loan");
+    await fillClient(dlg);
+    await userEvent.click(dlg.getByRole("button", { name: "Create lead" }));
+    await waitFor(() => expect(posted).toHaveLength(1));
+    expect(posted[0]).not.toHaveProperty("organization_name");
+  });
 
   it("any employee creates an Insurance lead; the source is the logged-in employee (never sent) and it routes without an RM", async () => {
     const posted: Record<string, unknown>[] = [];

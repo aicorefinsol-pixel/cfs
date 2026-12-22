@@ -7,7 +7,8 @@ import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { server, signedInAs } from "../../test/server";
-import { renderApp } from "../../test/utils";
+import { renderApp, renderWithProviders } from "../../test/utils";
+import { AddClientDialog } from "./AddClientDialog";
 
 // The client sends a 30 s AbortSignal.timeout with this request; under jsdom that signal is not an
 // AbortSignal the fetch implementation accepts, so the call would fail before it is sent and look
@@ -21,8 +22,8 @@ const access = (can_add: boolean) => http.get("*/api/v1/clients/add-access/", ()
 const list = () => http.get("*/api/v1/clients/", () => HttpResponse.json(page([])));
 
 async function openForm() {
-  renderApp("/clients");
-  await userEvent.click(await screen.findByRole("button", { name: "Add Client" }));
+  // 19 Dec 2026: the RM Client List no longer shows the button; the dialog itself is unchanged.
+  renderWithProviders(<AddClientDialog onClose={() => undefined} onAdded={() => undefined} />, "/clients");
   return within(await screen.findByRole("dialog", { name: "New client" }));
 }
 
@@ -34,25 +35,10 @@ async function fill(dialog: ReturnType<typeof within>) {
 }
 
 describe("Add Client button", () => {
-  it("is shown when the server allows it", async () => {
-    server.use(signedInAs("Relationship Manager"), access(true), list());
-    renderApp("/clients");
-    expect(await screen.findByRole("button", { name: "Add Client" })).toBeInTheDocument();
-  });
-
-  it.each([[false], [null]])("is not shown when the answer is %s or the check fails", async (answer) => {
-    let answered = false;
-    server.use(signedInAs("Admin"), list(),
-      http.get("*/api/v1/clients/add-access/", () => {
-        answered = true;
-        return answer === null
-          ? HttpResponse.json({ code: "x", message: "no", fields: {} }, { status: 500 })
-          : HttpResponse.json({ can_add: answer });
-      }));
+  it.each([["Relationship Manager"], ["Admin"]] as const)("is not on the Client List for %s even when the server allows adding", async (role) => {
+    server.use(signedInAs(role), access(true), list());
     const view = renderApp("/clients");
     expect(await screen.findByRole("heading", { level: 1, name: "Clients" })).toBeInTheDocument();
-    // absence means something only once the server's answer has arrived and been processed
-    await waitFor(() => expect(answered).toBe(true));
     await waitFor(() => expect(view.queryClient.isFetching()).toBe(0));
     expect(screen.queryByRole("button", { name: "Add Client" })).toBeNull();
   });

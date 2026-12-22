@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
@@ -111,26 +111,71 @@ describe("Overdue case detail", () => {
     expect(screen.queryByRole("form", { name: "Submit your reason" })).not.toBeInTheDocument();
   });
 
-  it("records the authoritative cause and remark and then shows the reviewed, read-only case", async () => {
+  it("Accept records the decision, shows the reviewed read-only case and sends it to /decide/", async () => {
     const seen: Seen[] = [];
-    server.use(signedInAs("Operations Manager"), ...overdueHandlers({ seen, detail: () => HttpResponse.json({ ...SUBMITTED, can_review: true }) }));
+    server.use(signedInAs("Operations Manager"), ...overdueHandlers({
+      seen, detail: () => HttpResponse.json({ ...SUBMITTED, can_review: true }),
+      decide: () => HttpResponse.json({ ...REVIEWED, review_decision: "ACCEPTED" }),
+    }));
     renderApp("/overdue-cases/5");
     const form = await screen.findByRole("form", { name: "Record your review" });
-    await userEvent.click(within(form).getByRole("button", { name: "Record review" }));
+    await userEvent.click(within(form).getByRole("button", { name: "Record decision" }));
+    expect(await within(form).findByText("Choose a decision.")).toBeInTheDocument();
+    expect(posts(seen)).toHaveLength(0);
+    await userEvent.click(within(form).getByRole("radio", { name: "Accept" }));
+    await userEvent.click(within(form).getByRole("button", { name: "Record decision" }));
+    expect(await screen.findByText("Your review was recorded. The case is now closed.")).toBeInTheDocument();
+    expect(posts(seen)[0].url.pathname).toBe("/api/v1/overdue-cases/5/decide/");
+    expect(posts(seen)[0].body).toEqual({ version: 2, decision: "ACCEPTED" });
+    const decision = screen.getByRole("region", { name: "Reviewer's decision" });
+    expect(within(decision).getByText("Accepted")).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Record your review" })).not.toBeInTheDocument();
+  });
+
+  it("Reject needs a cause and a remark before anything is sent", async () => {
+    const seen: Seen[] = [];
+    server.use(signedInAs("Admin"), ...overdueHandlers({ seen, detail: () => HttpResponse.json({ ...SUBMITTED, can_review: true }),
+      decide: () => HttpResponse.json({ ...REVIEWED, review_decision: "REJECTED" }) }));
+    renderApp("/overdue-cases/5");
+    const form = await screen.findByRole("form", { name: "Record your review" });
+    await userEvent.click(within(form).getByRole("radio", { name: "Reject" }));
+    await userEvent.click(within(form).getByRole("button", { name: "Record decision" }));
     expect(await within(form).findByText("Choose the authoritative cause.")).toBeInTheDocument();
     expect(within(form).getByText("A review remark is required.")).toBeInTheDocument();
     expect(posts(seen)).toHaveLength(0);
-    await choose("Authoritative cause", "System");
-    await userEvent.type(within(form).getByRole("textbox", { name: "Review remark" }), "RTA portal outage confirmed.");
-    await userEvent.click(within(form).getByRole("button", { name: "Record review" }));
-    expect(await screen.findByText("Your review was recorded. The case is now closed.")).toBeInTheDocument();
-    expect(posts(seen)[0].url.pathname).toBe("/api/v1/overdue-cases/5/review/");
-    expect(posts(seen)[0].body).toEqual({ version: 2, cause: "SYSTEM", remark: "RTA portal outage confirmed." });
-    const decision = screen.getByRole("region", { name: "Reviewer's decision" });
-    expect(within(decision).getByText("System")).toBeInTheDocument();
-    expect(within(decision).getByText("RTA portal outage confirmed.")).toBeInTheDocument();
-    expect(within(screen.getByRole("region", { name: "Employee's reason" })).getByText("Dependency")).toBeInTheDocument();
-    expect(screen.queryByRole("form", { name: "Record your review" })).not.toBeInTheDocument();
+    await choose("Authoritative cause", "Employee");
+    await userEvent.type(within(form).getByRole("textbox", { name: /Review remark/ }), "The file was on time.");
+    await userEvent.click(within(form).getByRole("button", { name: "Record decision" }));
+    await waitFor(() => expect(posts(seen)).toHaveLength(1));
+    expect(posts(seen)[0].body).toEqual({ version: 2, decision: "REJECTED", remark: "The file was on time.", cause: "EMPLOYEE" });
+  });
+
+  it("Clarification required needs a remark, keeps the case open and the employee can resubmit", async () => {
+    const seen: Seen[] = [];
+    server.use(signedInAs("Admin"), ...overdueHandlers({ seen, detail: () => HttpResponse.json({ ...SUBMITTED, can_review: true }),
+      decide: () => HttpResponse.json({ ...SUBMITTED, status: "CLARIFICATION_REQUIRED", can_review: false }) }));
+    renderApp("/overdue-cases/5");
+    const form = await screen.findByRole("form", { name: "Record your review" });
+    await userEvent.click(within(form).getByRole("radio", { name: "Clarification required" }));
+    await userEvent.click(within(form).getByRole("button", { name: "Record decision" }));
+    expect(await within(form).findByText("A review remark is required.")).toBeInTheDocument();
+    await userEvent.type(within(form).getByRole("textbox", { name: /Review remark/ }), "Which file?");
+    await userEvent.click(within(form).getByRole("button", { name: "Record decision" }));
+    expect(await screen.findByText("Clarification was requested from the employee.")).toBeInTheDocument();
+    expect(posts(seen)[0].body).toEqual({ version: 2, decision: "CLARIFICATION_REQUIRED", remark: "Which file?" });
+  });
+
+  it("the employee sees the reviewer's question and a Resubmit button after a clarification request", async () => {
+    server.use(signedInAs("Employee"), ...overdueHandlers({ detail: () => HttpResponse.json({
+      ...SUBMITTED, status: "CLARIFICATION_REQUIRED", can_submit: true, can_review: false,
+      history: [{ id: 1, kind: "CLARIFICATION_REQUESTED", actor: { id: 3, email: "hr@example.com" }, category: "", text: "Which file?", case_version: 3, created_at: "2026-10-05T07:00:00Z" }],
+    }) }));
+    renderApp("/overdue-cases/5");
+    expect(await screen.findByText("The reviewer needs more detail. Please answer and resubmit your reason.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Resubmit reason" })).toBeInTheDocument();
+    const history = screen.getByRole("region", { name: "Review history" });
+    expect(within(history).getByText("Clarification requested")).toBeInTheDocument();
+    expect(within(history).getByText("Which file?")).toBeInTheDocument();
   });
 
   it("a reviewed case has no editing controls at all", async () => {
@@ -139,19 +184,18 @@ describe("Overdue case detail", () => {
     await screen.findByText("Reviewed. This case is closed and can no longer change.");
     expect(screen.queryByRole("form")).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /submit reason|record review/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /submit reason|record decision/i })).not.toBeInTheDocument();
   });
 
   it("surfaces a backend permission error", async () => {
     server.use(signedInAs("Operations Manager"), ...overdueHandlers({
       detail: () => HttpResponse.json({ ...SUBMITTED, can_review: true }),
-      review: () => HttpResponse.json({ code: "permission_denied", message: "You cannot review your own overdue case.", fields: {} }, { status: 403 }),
+      decide: () => HttpResponse.json({ code: "permission_denied", message: "You cannot review your own overdue case.", fields: {} }, { status: 403 }),
     }));
     renderApp("/overdue-cases/5");
     await screen.findByRole("form", { name: "Record your review" });
-    await choose("Authoritative cause", "Employee");
-    await userEvent.type(screen.getByRole("textbox", { name: "Review remark" }), "Self check");
-    await userEvent.click(screen.getByRole("button", { name: "Record review" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Accept" }));
+    await userEvent.click(screen.getByRole("button", { name: "Record decision" }));
     expect(await screen.findByText("You cannot review your own overdue case.")).toBeInTheDocument();
     expect(screen.queryByText("Your review was recorded. The case is now closed.")).not.toBeInTheDocument();
   });

@@ -15,7 +15,7 @@ import { DateTimeText } from "../../components/DateTimeText";
 import { ClosureQueue } from "./ClosureMarketing";
 import { LeadFormDialog } from "./LeadFormDialog";
 import { LEAD_SOURCE_LABEL, LEAD_STAGE_LABEL, RM_INACTIVE_LABEL } from "./labels";
-import { useLeads } from "./queries";
+import { useAssignableRms, useLeads } from "./queries";
 
 export function LeadsPage() {
   const { hasPerm } = useAuth();
@@ -25,11 +25,16 @@ export function LeadsPage() {
   const [stage, setStage] = useState<LeadStage | "">("");
   const [source, setSource] = useState("");
   const [showConverted, setShowConverted] = useState(false);
+  // 19 Dec 2026: RM-wise filter (the real responsible-RM relationship, applied by the server so it works with paging, search and the other filters).
+  const [rm, setRm] = useState("");
   const [creating, setCreating] = useState(false);
   const seesSource = hasPerm(PERM.viewLeadSource);
+  // Admin is view-only for Lead Management, but still needs the RM-wise list filter.
+  const canFilterByRm = hasPerm(PERM.assignLead) || hasPerm(PERM.viewAllLeads);
+  const rms = useAssignableRms(canFilterByRm);
   // 18 Oct: the search box now reaches the backend (q), the Source filter is sent (honoured only
   // for source viewers) and converted leads are hidden unless asked for.
-  const leads = useLeads({ page: page + 1, q, stage, source: seesSource ? source : "", include_converted: showConverted || "" });
+  const leads = useLeads({ page: page + 1, q, stage, source: seesSource ? source : "", assigned_rm: rm || undefined, include_converted: showConverted || "" });
 
   const columns: Column<LeadRow>[] = [
     { key: "ref", header: "Lead", render: (l) => <strong>{l.ref}</strong> },
@@ -65,6 +70,12 @@ export function LeadsPage() {
                 {LEAD_SOURCE_LABEL[s.code]}
               </MenuItem>
             ))}
+          </TextField>
+        )}
+        {canFilterByRm && (
+          <TextField select size="small" label="Relationship Manager" value={rm} sx={{ minWidth: 200 }} onChange={(e) => { setPage(0); setRm(e.target.value); }}>
+            <MenuItem value="">All RMs</MenuItem>
+            {(rms.data ?? []).map((r) => <MenuItem key={r.id} value={String(r.id)}>{r.full_name}</MenuItem>)}
           </TextField>
         )}
         <FormControlLabel control={<Checkbox checked={showConverted} onChange={(e) => { setPage(0); setShowConverted(e.target.checked); }} />} label="Show converted" />

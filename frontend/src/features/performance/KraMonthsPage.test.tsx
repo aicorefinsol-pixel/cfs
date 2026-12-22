@@ -80,22 +80,33 @@ describe("KRA performance for HR / Admin (Phase 7.4)", () => {
     });
   }
 
+  it("has no Status filter any more, while the Status column and the other filters stay", async () => {
+    server.use(signedInAs("HR"), ...handlers([]));
+    renderApp("/performance/months");
+    const table = await screen.findByRole("table", { name: "KRA months" });
+    const filters = screen.getByRole("region", { name: "Filters" });
+    expect(within(filters).queryByLabelText("Status")).not.toBeInTheDocument();
+    for (const label of ["Year", "Month", "Department", "Employee", "Band", "Provisional"]) {
+      expect(within(filters).getByLabelText(label)).toBeInTheDocument();
+    }
+    expect(within(table).getByRole("columnheader", { name: "Status" })).toBeInTheDocument();
+  });
+
   it("sends the filters and exports every matching month with them (never the page)", async () => {
     const seen: URL[] = [];
     server.use(signedInAs("HR"), ...handlers(seen));
     renderApp("/performance/months");
     await screen.findByRole("table", { name: "KRA months" });
-    await choose("Status", "Finalized");
     await choose("Department", "OPS");
     await choose("Band", "High Performer");
     await choose("Provisional", "Month closed");
     await waitFor(() => expect(params(listCalls(seen).at(-1) as URL)).toEqual({
-      status: "FINALIZED", department: "1", band: "High Performer", provisional: "false", page: "1",
+      department: "1", band: "High Performer", provisional: "false", page: "1",
     }));
     await userEvent.click(screen.getByRole("button", { name: "Export CSV" }));
     expect(await screen.findByText("Downloaded kra-performance.csv.")).toBeInTheDocument();
     const csv = seen.filter((u) => u.pathname === "/api/v1/performance/months/export/csv/");
-    expect(csv.map(params)).toEqual([{ status: "FINALIZED", department: "1", band: "High Performer", provisional: "false" }]);
+    expect(csv.map(params)).toEqual([{ department: "1", band: "High Performer", provisional: "false" }]);
     await userEvent.click(screen.getByRole("button", { name: "Export Excel" }));
     await waitFor(() => expect(seen.some((u) => u.pathname === "/api/v1/performance/months/export/excel/")).toBe(true));
   });

@@ -191,6 +191,51 @@ class KpiCfgPlanDetailSerializer(KpiCfgPlanSerializer):
 
         return family_is_hr_restricted(obj.configuration)
 
+    plan_context = serializers.SerializerMethodField(
+        help_text="Dec 2026: who this plan version is for (departments, roles, employees), so the "
+        "Add component dialog can offer only the relevant responsibilities. Read-only; it changes "
+        "no scoring, weight, version or approval behaviour."
+    )
+
+    def get_plan_context(self, obj) -> dict:
+        from apps.performance.models import EmployeeKPIAssignment, KPIPlanDefault, KPIPlanFamily
+
+        departments: dict[int, dict] = {}
+        roles: set[str] = set()
+        family = (
+            KPIPlanFamily.objects.select_related("department")
+            .filter(code=obj.configuration)
+            .first()
+        )
+        if family is not None and family.department_id:
+            dept = family.department
+            departments[dept.pk] = {"id": dept.pk, "code": dept.code, "name": dept.name}
+        for default in KPIPlanDefault.objects.select_related("department", "role").filter(
+            configuration=obj.configuration, ended_at__isnull=True
+        ):
+            departments[default.department_id] = {
+                "id": default.department_id,
+                "code": default.department.code,
+                "name": default.department.name,
+            }
+            roles.add(default.role.name)
+        employees = {}
+        for assignment in EmployeeKPIAssignment.objects.select_related(
+            "employee", "employee__department"
+        ).filter(weight_version=obj):
+            employee = assignment.employee
+            employees[employee.pk] = {"id": employee.pk, "full_name": employee.full_name}
+            dept = employee.department
+            if dept is not None:
+                departments.setdefault(
+                    dept.pk, {"id": dept.pk, "code": dept.code, "name": dept.name}
+                )
+        return {
+            "departments": sorted(departments.values(), key=lambda d: d["name"]),
+            "roles": sorted(roles),
+            "employees": sorted(employees.values(), key=lambda e: e["full_name"]),
+        }
+
 
 class KpiCfgPlanReadinessSerializer(serializers.Serializer):
     """Phase 7.5A: read-only activation readiness of a plan version."""

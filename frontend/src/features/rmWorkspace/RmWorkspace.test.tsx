@@ -40,7 +40,7 @@ describe("Leads", () => {
     const labels = within(nav).getAllByRole("link").map((l) => l.textContent);
     expect(labels.filter((l) => l === "Leads")).toHaveLength(1);
     expect(labels).not.toContain("My leads");
-    expect(labels).not.toContain("CFS Leads");
+    expect(labels).not.toContain("CFS Pipeline");
     expect(within(nav).getByRole("link", { name: "Leads" })).toHaveAttribute("href", "/rm-workspace");
   });
 
@@ -50,8 +50,8 @@ describe("Leads", () => {
     const nav = await screen.findByRole("navigation", { name: "Main" });
     const labels = within(nav).getAllByRole("link").map((l) => l.textContent);
     expect(labels).toContain("Lead Management");
-    expect(labels).toContain("CFS Leads");
-    expect(labels).not.toContain("Leads");
+    expect(labels).toContain("Leads"); // 19 Dec 2026: employee accounts see the CFS Pipeline page as Leads
+    expect(labels).not.toContain("CFS Pipeline");
   });
 
   it("shows both kinds of follow-up with a type badge, and each one opens the right detail page", async () => {
@@ -82,8 +82,8 @@ describe("Leads", () => {
     const seen: URL[] = [];
     serve(FU, seen);
     renderApp("/rm-workspace");
-    await userEvent.click(await screen.findByRole("tab", { name: "CFS Leads" }));
-    expect(await screen.findByRole("tab", { name: "CFS Leads", selected: true })).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("tab", { name: "Leads" }));
+    expect(await screen.findByRole("tab", { name: "Leads", selected: true })).toBeInTheDocument();
     expect(await screen.findByRole("tab", { name: "Received", selected: true })).toBeInTheDocument(); // an RM's default
     await userEvent.click(screen.getByRole("tab", { name: "Sent by me" }));
     await waitFor(() => expect(seen.some((u) => u.searchParams.get("view") === "sent")).toBe(true));
@@ -92,7 +92,7 @@ describe("Leads", () => {
   it("restores the selected tab and sub-tab when the address is opened again (return from a detail page)", async () => {
     serve();
     renderApp("/rm-workspace?tab=business&view=sent&product=SIP");
-    expect(await screen.findByRole("tab", { name: "CFS Leads", selected: true })).toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: "Leads", selected: true })).toBeInTheDocument();
     expect(await screen.findByRole("tab", { name: "Sent by me", selected: true })).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Product" })).toHaveTextContent("SIP");
   });
@@ -109,7 +109,7 @@ describe("Leads", () => {
     swipe(screen.getByRole("table", { name: "My leads" }), 300, 100);
     expect(screen.getByRole("tab", { name: "DM Assigned Leads", selected: true })).toBeInTheDocument();
     swipe(panel, 300, 100);
-    expect(await screen.findByRole("tab", { name: "CFS Leads", selected: true })).toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: "Leads", selected: true })).toBeInTheDocument();
     swipe(await screen.findByRole("tabpanel"), 100, 300);
     expect(await screen.findByRole("tab", { name: "DM Assigned Leads", selected: true })).toBeInTheDocument();
   });
@@ -327,7 +327,7 @@ describe("The workspace URL keeps the Business view across tab changes", () => {
     await userEvent.click(await screen.findByRole("option", { name: "SIP" }));
     await userEvent.click(screen.getByRole("tab", { name: "DM Assigned Leads" }));
     expect(await screen.findByRole("table", { name: "My leads" })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("tab", { name: "CFS Leads" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Leads" }));
     expect(await screen.findByRole("tab", { name: "Sent by me", selected: true })).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Product" })).toHaveTextContent("SIP");
     await waitFor(() => expect(seen.at(-1)?.searchParams.get("view")).toBe("sent"));
@@ -340,7 +340,7 @@ describe("The workspace URL keeps the Business view across tab changes", () => {
     expect(await screen.findByRole("tab", { name: "Received", selected: true })).toBeInTheDocument();
     expect(screen.getByLabelText("Stage code")).toHaveValue("rm_contact");
     await userEvent.click(screen.getByRole("tab", { name: "DM Assigned Leads" }));
-    await userEvent.click(await screen.findByRole("tab", { name: "CFS Leads" }));
+    await userEvent.click(await screen.findByRole("tab", { name: "Leads" }));
     expect(await screen.findByLabelText("Stage code")).toHaveValue("rm_contact");
     expect(screen.getByRole("combobox", { name: "Status" })).toHaveTextContent("IN PROGRESS");
   });

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { TaskAttachment, TaskComment, TaskDetail } from "../../api/types";
 import { server, signedInAs } from "../../test/server";
+import { interceptMultipart } from "../../test/multipartFetch";
 import { renderApp } from "../../test/utils";
 import { makeTask } from "./testData";
 
@@ -13,13 +14,6 @@ const comment = (over: Partial<TaskComment> = {}): TaskComment => ({ id: 1, auth
 const attachment = (over: Partial<TaskAttachment> = {}): TaskAttachment => ({ id: 5, original_filename: "proof.png", size_bytes: 20, sha256: "x", uploaded_by: AUTHOR, created_at: "2026-10-05T12:12:00Z", ...over });
 
 interface Seen { comments: string[]; uploads: string[]; deletes?: number[] }
-
-// jsdom replaces the global FormData, but fetch stays Node's: Node 24 sends a jsdom FormData as the text
-// "[object FormData]" and on Node 20 its file body never finishes streaming, so an MSW handler cannot read an
-// upload. As in quotationAttachment.test.tsx, the upload POST is answered from the FormData the page hands to
-// fetch (exactly what a browser sends as multipart); every other request still goes through MSW.
-// MSW patches fetch when the server starts: take it per test (afterEach restores it, so spies never stack).
-afterEach(() => { vi.restoreAllMocks(); });
 
 /** One mocked task. `comments` / `attachments` are the live lists the handlers return. */
 function serve(task: TaskDetail, state: { comments: TaskComment[]; attachments: TaskAttachment[]; postStatus?: number; postBody?: string; deleteStatus?: number }, seen: Seen) {
@@ -49,22 +43,19 @@ function serve(task: TaskDetail, state: { comments: TaskComment[]; attachments: 
     }),
     http.get("*/api/v1/tasks/assignees/", () => HttpResponse.json([])),
   );
-  const realFetch = globalThis.fetch;
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-    const url = new URL(input instanceof Request ? input.url : String(input), window.location.origin);
-    if (init?.method === "POST" && url.pathname === "/api/v1/tasks/1/attachments/" && init.body instanceof FormData) {
-      const file = init.body.get("file") as File;
-      seen.uploads.push(file.name);
-      if (file.name.startsWith("bad")) {
-        return HttpResponse.json({ code: "validation_error", message: "Some fields are invalid.", fields: { file: ["This file type is not allowed."] } }, { status: 400 });
-      }
-      const saved = attachment({ id: 100 + seen.uploads.length, original_filename: file.name });
-      state.attachments.push(saved);
-      return HttpResponse.json(saved, { status: 201 });
+  // The upload endpoint answers exactly as before, but from the FormData the page hands to fetch (see multipartFetch.ts).
+  interceptMultipart("/api/v1/tasks/1/attachments/", (form) => {
+    const file = form.get("file") as File;
+    seen.uploads.push(file.name);
+    if (file.name.startsWith("bad")) {
+      return HttpResponse.json({ code: "validation_error", message: "Some fields are invalid.", fields: { file: ["This file type is not allowed."] } }, { status: 400 });
     }
-    return realFetch(input, init);
+    const saved = attachment({ id: 100 + seen.uploads.length, original_filename: file.name });
+    state.attachments.push(saved);
+    return HttpResponse.json(saved, { status: 201 });
   });
 }
+afterEach(() => vi.restoreAllMocks());
 
 const box = async () => (await screen.findByLabelText(/Add a comment/, {}, { timeout: 5000 })) as HTMLTextAreaElement;
 

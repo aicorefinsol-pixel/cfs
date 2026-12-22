@@ -652,6 +652,52 @@ class PortfolioProposalLine(models.Model):
         return f"{self._meta.verbose_name} {self.pk}"
 
 
+def _summary_upload_path(instance, filename):
+    return (
+        f"portfolio_review_summary/{instance.revision.review_id}/{instance.revision_id}/{filename}"
+    )
+
+
+class PortfolioReviewSummary(models.Model):
+    """19 Dec 2026: the RM's simplified submission of one revision of a portfolio review:
+    Date - As of, Reason and an Attachment; the RM no longer picks or types official values.
+    `nothing_changes` marks the Nothing Changes case (no Operations task, ever). Append-only in
+    practice: a correction after a rejection is a NEW revision with its own summary, so earlier
+    submissions and their rejection history are kept. `ops_task` is set once, only after the Admin
+    approves a genuine proposed change (OneToOne = no duplicate task, whatever the retries)."""
+
+    revision = models.OneToOneField(
+        PortfolioReviewRevision, on_delete=models.PROTECT, related_name="summary"
+    )
+    as_of_date = models.DateField()
+    reason = models.TextField()
+    nothing_changes = models.BooleanField(default=False)
+    attachment = models.FileField(upload_to=_summary_upload_path, max_length=300)
+    attachment_name = models.CharField(max_length=255)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    ops_task = models.OneToOneField(
+        "tasks.Task", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    ops_task_note = models.CharField(max_length=300, blank=True, default="")
+
+    class Meta:
+        db_table = "clients_portfolio_review_summary"
+        default_permissions = ()
+        constraints = [
+            models.CheckConstraint(condition=~Q(reason=""), name="clients_summary_reason_chk"),
+            models.CheckConstraint(
+                condition=~Q(nothing_changes=True) | Q(ops_task__isnull=True),
+                name="clients_summary_nothing_no_task_chk",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self._meta.verbose_name} {self.pk}"
+
+
 class DecisionStage(models.TextChoices):
     BOSS = "BOSS", "Boss review (historical)"  # rows from before the Admin-only workflow
     ADMIN = "ADMIN", "Admin decision"

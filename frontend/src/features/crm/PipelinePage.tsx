@@ -76,7 +76,7 @@ export function PipelinePage() {
   return (
     <Stack spacing={2}>
       <Box>
-        <Typography variant="h2" component="h1">Pipeline</Typography>
+        <Typography variant="h2" component="h1">RM Pipeline</Typography>
         <Typography color="text.secondary">Open a new opportunity from the client&apos;s profile. Log a follow-up activity at least every 7 days, or it counts as stale.</Typography>
       </Box>
       <TextField select size="small" label="Stage" value={stage} sx={{ maxWidth: 220 }} onChange={(e) => { setPage(0); setStage(e.target.value); }}>

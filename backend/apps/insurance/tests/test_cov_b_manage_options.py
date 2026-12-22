@@ -104,3 +104,37 @@ def test_list_shows_every_option_with_its_state():
     text = _run("--list")
     assert "ZZ_PLAN" in text and "inactive, needs details" in text
     assert "OTHER" in text and "(active" in text
+
+
+def test_verify_is_read_only_reports_gaps_and_never_reactivates():
+    """21 Dec 2026: --verify names a missing type with the exact add command, reports an
+    inactive one without reactivating it, flags a selectable Work and writes nothing."""
+    kind = OptionKind.INSURANCE_TYPE
+    InsuranceOption.objects.filter(kind=kind).delete()
+    InsuranceOption.objects.create(kind=kind, code="LIFE", label="Life", is_active=False)
+    InsuranceOption.objects.create(kind=kind, code="OTHER", label="Other")
+    InsuranceOption.objects.create(kind=kind, code="WORK", label="Work")
+    before = list(InsuranceOption.objects.values_list("pk", "is_active"))
+    audit_before = AuditLog.objects.count()
+    out = _run("--verify")
+    assert "MISSING  Health" in out and '--add "Health" --code HEALTH' in out
+    assert "MISSING  General" in out
+    assert "INACTIVE Life" in out and "OK       Other" in out
+    assert "WORK     is still selectable" in out
+    assert list(InsuranceOption.objects.values_list("pk", "is_active")) == before
+    assert AuditLog.objects.count() == audit_before
+
+
+def test_verify_is_clean_when_the_four_types_exist_once_and_work_is_off():
+    kind = OptionKind.INSURANCE_TYPE
+    InsuranceOption.objects.filter(kind=kind).delete()
+    for code, label in (
+        ("HEALTH", "Health"),
+        ("GENERAL", "General"),
+        ("LIFE", "Life"),
+        ("OTHER", "Other"),
+    ):
+        InsuranceOption.objects.create(kind=kind, code=code, label=label)
+    InsuranceOption.objects.create(kind=kind, code="WORK", label="Work", is_active=False)
+    out = _run("--verify")
+    assert "All four types are configured." in out and "Work is inactive" in out

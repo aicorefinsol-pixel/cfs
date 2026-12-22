@@ -37,6 +37,15 @@ COLUMNS = {
     "phone": ("phone", "mobile", "mobile number", "phone number", "contact"),
     "email": ("email", "e-mail", "email id"),
     "city": ("city", "location"),
+    "organization_name": (
+        "organization_name",
+        "organization name",
+        "organisation name",
+        "organization",
+        "organisation",
+        "company",
+        "company name",
+    ),
     "product_interest": ("product_interest", "product", "product interest", "interest"),
     "source": ("source", "lead source"),
     "source_detail": ("source_detail", "source detail"),
@@ -155,6 +164,8 @@ def _validate(rows):
         errors, data = [], {f: cell(f) for f in COLUMNS}
         if not data["name"]:
             errors.append("Name is required.")
+        if not data["organization_name"]:
+            errors.append("Organization name is required.")
         source = SOURCE_ALIASES.get(
             data["source"].upper(), data["source"].upper().replace(" ", "_")
         )
@@ -177,6 +188,7 @@ def _validate(rows):
             ("name", 150),
             ("email", 254),
             ("city", 100),
+            ("organization_name", 150),
             ("product_interest", 100),
             ("source_detail", 200),
             ("campaign", 120),

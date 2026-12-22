@@ -16,6 +16,16 @@ urlpatterns = [
         name="client-review-submit",
     ),
     path(
+        "clients/reviews/<int:pk>/submit-summary/",
+        v.ReviewSummarySubmitView.as_view(),
+        name="client-review-submit-summary",
+    ),
+    path(
+        "clients/reviews/<int:pk>/summaries/<int:summary_id>/attachment/",
+        v.ReviewSummaryDownloadView.as_view(),
+        name="client-review-summary-attachment",
+    ),
+    path(
         "clients/reviews/<int:pk>/decide/",
         v.ReviewDecideView.as_view(),
         name="client-review-decide",

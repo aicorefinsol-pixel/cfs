@@ -546,6 +546,7 @@ def _open_downstream(actor, opp, prop, emp, extra):
             "name": name,
             "mobile": mobile,
             "origin": "PIPELINE",
+            "organization_name": getattr(opp.lead, "organization_name", "") if opp.lead_id else "",
             "estimated_value": prop.expected_amount,
             "assigned_rm": emp.pk,
             "details": f"Pipeline item {opp.pk}: {prop.notes}"[:2000],
@@ -961,6 +962,138 @@ def proposal_dict(p):
     }
 
 
+# --- 19 Dec 2026: Meeting Follow-up (book / held / did not happen -> reschedule) ----------------
+#
+# Reuses crm.RmAppointment (the My Schedule booking) so there is ONE meeting record. A booking is
+# a plan: it counts for no KPI (unchanged rule). The follow-up date of this pipeline item is the
+# latest meeting date, written as an ordinary FOLLOWUP_SET event so the existing buckets, the
+# calendar and the reminders pick it up. History is append-only events plus the reschedule chain.
+
+
+def _meeting_party(opp):
+    return {"client": opp.client_id} if opp.client_id else {"lead": opp.lead_id}
+
+
+def _party_appointments(opp):
+    from .models import RmAppointment
+
+    if opp.client_id:
+        return RmAppointment.objects.filter(client_id=opp.client_id, rm_id=opp.rm_id)
+    return RmAppointment.objects.filter(lead_id=opp.lead_id, rm_id=opp.rm_id)
+
+
+def _meeting_dict(a):
+    return {
+        "id": a.pk,
+        "starts_at": a.starts_at,
+        "ends_at": a.ends_at,
+        "purpose": a.purpose,
+        "mode": a.mode,
+        "location": a.location,
+        "status": a.status,
+        "reason": a.cancel_reason if a.status in ("NOT_HELD", "CANCELLED") else "",
+        "rescheduled_from": a.rescheduled_from_id,
+        "version": a.version,
+    }
+
+
+@transaction.atomic
+def book_meeting(
+    *,
+    actor,
+    opportunity_id: int,
+    starts_at,
+    ends_at,
+    purpose: str,
+    mode: str,
+    location: str = "",
+    notes: str = "",
+):
+    from . import schedule
+    from .models import AppointmentStatus
+
+    _need_work(actor)
+    opp = _own_opportunity(actor, opportunity_id)
+    _open_only(opp)
+    if _party_appointments(opp).filter(status=AppointmentStatus.SCHEDULED).exists():
+        raise CrmStateError(
+            "A meeting is already planned. Mark it held, or reschedule it, before booking another."
+        )
+    appt = schedule.book_appointment(
+        actor=actor,
+        starts_at=starts_at,
+        ends_at=ends_at,
+        purpose=purpose,
+        mode=mode,
+        location=location,
+        notes=notes,
+        **_meeting_party(opp),
+    )
+    _event(opp, "MEETING_BOOKED", actor, note=purpose, appointment=appt.pk, starts_at=starts_at)
+    _event(opp, "FOLLOWUP_SET", actor, note="Meeting", due_at=starts_at, appointment=appt.pk)
+    return _meeting_dict(appt)
+
+
+@transaction.atomic
+def meeting_held(*, actor, opportunity_id: int, appointment_id: int, version: int):
+    from . import schedule
+
+    _need_work(actor)
+    opp = _own_opportunity(actor, opportunity_id)
+    _open_only(opp)
+    appt = _party_appointments(opp).filter(pk=appointment_id).first()
+    if appt is None:
+        raise CrmNotFound()
+    appt = schedule.complete_appointment(actor=actor, appointment_id=appt.pk, version=version)
+    _event(opp, "MEETING_HELD", actor, appointment=appt.pk)
+    return _meeting_dict(appt)
+
+
+@transaction.atomic
+def meeting_not_held(
+    *,
+    actor,
+    opportunity_id: int,
+    appointment_id: int,
+    version: int,
+    starts_at,
+    ends_at,
+    reason: str,
+):
+    """The meeting did not happen: it is NOT completed; a new date is booked and becomes the
+    follow-up. The previous meeting and its reason stay in the history."""
+    from . import schedule
+
+    _need_work(actor)
+    opp = _own_opportunity(actor, opportunity_id)
+    _open_only(opp)
+    appt = _party_appointments(opp).filter(pk=appointment_id).first()
+    if appt is None:
+        raise CrmNotFound()
+    new = schedule.reschedule_missed_appointment(
+        actor=actor,
+        appointment_id=appt.pk,
+        version=version,
+        starts_at=starts_at,
+        ends_at=ends_at,
+        reason=reason,
+    )
+    _event(opp, "MEETING_NOT_HELD", actor, note=reason, appointment=appt.pk)
+    _event(
+        opp,
+        "MEETING_RESCHEDULED",
+        actor,
+        note=reason,
+        appointment=new.pk,
+        previous=appt.pk,
+        starts_at=starts_at,
+    )
+    _event(
+        opp, "FOLLOWUP_SET", actor, note="Meeting rescheduled", due_at=starts_at, appointment=new.pk
+    )
+    return _meeting_dict(new)
+
+
 def detail(actor, opportunity_id):
     """One pipeline parent for its RM: proposals, Goal Planning, call history, event history."""
     opp = _own_opportunity(actor, opportunity_id, lock=False)
@@ -1015,6 +1148,9 @@ def detail(actor, opportunity_id):
         ],
         "proposals": [proposal_dict(p) for p in opp.proposals.select_related("request")],
         "calls": calls,
+        "meetings": [
+            _meeting_dict(a) for a in _party_appointments(opp).order_by("-starts_at", "-id")
+        ],
         "events": [{"kind": e.kind, "at": e.created_at, "note": e.note} for e in opp.events.all()],
     }
 

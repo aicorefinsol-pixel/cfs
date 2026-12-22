@@ -4,10 +4,12 @@
  * page's default list is used, so a crafted link or state can never redirect the user away. */
 import { useLocation } from "react-router-dom";
 
+import { useOptionalAuth } from "../../app/AuthProvider";
+
 /** "business" = Business leads pages (return to /business-leads); "dm" = DM Assigned lead page (return to /my-leads). */
 export type LeadKind = "business" | "dm";
 const KINDS: Record<LeadKind, { fallback: string; fallbackLabel: string; allowed: string[] }> = {
-  business: { fallback: "/business-leads", fallbackLabel: "← CFS Leads", allowed: ["/rm-workspace", "/business-leads"] },
+  business: { fallback: "/business-leads", fallbackLabel: "← CFS Pipeline", allowed: ["/rm-workspace", "/business-leads"] },
   dm: { fallback: "/my-leads", fallbackLabel: "← My leads", allowed: ["/rm-workspace", "/my-leads"] },
 };
 export const DEFAULT_RETURN = KINDS.business.fallback;
@@ -31,7 +33,9 @@ export interface ReturnTarget {
 
 export function useReturnTarget(kind: LeadKind = "business"): ReturnTarget {
   const returnTo = safeReturnTo((useLocation().state as { returnTo?: unknown } | null)?.returnTo, kind);
-  const k = KINDS[kind];
+  const user = useOptionalAuth()?.user;
+  // 21 Dec 2026: employee accounts call this list "Leads"; only Admin accounts keep "CFS Pipeline" (label only).
+  const k = kind === "business" && !user?.roles?.includes("Admin") ? { ...KINDS[kind], fallbackLabel: "← Leads" } : KINDS[kind];
   if (!returnTo) return { to: k.fallback, label: k.fallbackLabel, state: undefined };
   return { to: returnTo, label: returnTo.startsWith("/rm-workspace") ? "← RM Workspace" : k.fallbackLabel, state: { returnTo } };
 }

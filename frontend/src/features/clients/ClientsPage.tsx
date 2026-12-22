@@ -8,7 +8,6 @@ import type { ClientRow, KycStatus } from "../../api/types";
 import { ApiErrorAlert } from "../../components/ApiErrorAlert";
 import { DataTable, type Column } from "../../components/DataTable";
 import { DateTimeText } from "../../components/DateTimeText";
-import { AddClientDialog } from "./AddClientDialog";
 
 export const KYC_LABEL: Record<KycStatus, string> = { UNKNOWN: "Not recorded", PENDING: "Pending", COMPLETED: "Completed" };
 /** N1 (27 Oct 2026): a client stays visibly "Not verified" until onboarding / KYC verification is
@@ -24,11 +23,8 @@ export function ClientsPage() {
   const [q, setQ] = useState("");
   const [active, setActive] = useState("true");
   const [kyc, setKyc] = useState("");
-  const [adding, setAdding] = useState(false);
-  // The server decides who may add a client; a failed or pending check shows no button.
-  const addAccess = useQuery({ queryKey: ["clients", "add-access"], queryFn: clientsApi.addAccess });
-  // A new client is active with KYC not recorded: clear anything that would hide it.
-  const showNewClient = () => { setPage(0); setQ(""); setActive("true"); setKyc(""); };
+  // 19 Dec 2026: the "Add Client" button is removed from this list (UI only). AddClientDialog, the
+  // add-access and intake APIs, their permissions and every existing record are unchanged.
   const clients = useQuery({
     queryKey: ["clients", "list", page, q, active, kyc],
     queryFn: () => clientsApi.list({ page: page + 1, q, is_active: active, kyc_status: kyc }),
@@ -52,9 +48,7 @@ export function ClientsPage() {
           <Typography variant="h2" component="h1">Clients</Typography>
           <Typography color="text.secondary">Client IDs are never reused; clients are never deleted.</Typography>
         </Box>
-        {addAccess.data?.can_add === true && <Button variant="contained" onClick={() => setAdding(true)}>Add Client</Button>}
       </Stack>
-      {adding && <AddClientDialog onClose={() => setAdding(false)} onAdded={showNewClient} />}
       <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
         <TextField size="small" label="Search ID, name, mobile, e-mail or city" value={q} onChange={(e) => { setPage(0); setQ(e.target.value); }} />
         <TextField select size="small" label="Status" value={active} sx={{ minWidth: 140 }} onChange={(e) => { setPage(0); setActive(e.target.value); }}>

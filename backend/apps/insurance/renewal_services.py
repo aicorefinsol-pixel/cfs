@@ -35,7 +35,7 @@ from apps.core.errors import FieldValidationError
 from apps.core.timeutils import IST, to_ist
 from apps.notifications.models import Notification, NotificationKind
 
-from . import scope
+from . import renewal_dates, scope
 from .access import INSURANCE_DEPARTMENT_CODE, has_insurance_access, is_insurance_manager
 from .errors import (
     InsuranceAccessDenied,
@@ -681,17 +681,21 @@ def _remind(policy, term, case, milestone, days) -> str | None:
 
 
 def _flag_overdue(now, today, actor) -> int:
+    # Dec 2026: a Life renewal is overdue 30 days after its renewal date, Health after 15; others
+    # the day after (renewal_dates.grace_days_for). The flag is set once, as before.
+    past = renewal_dates.past_grace_q(today, "due_date", "policy__insurance_type")
     ids = list(
-        RenewalCase.objects.filter(
-            status__in=OPEN, due_date__lt=today, overdue_at__isnull=True
-        ).values_list("id", flat=True)
+        RenewalCase.objects.filter(status__in=OPEN, overdue_at__isnull=True)
+        .filter(past)
+        .values_list("id", flat=True)
     )
     flagged = 0
     for case_id in ids:
         with transaction.atomic():
             case = (
                 RenewalCase.objects.select_for_update(of=("self",))
-                .filter(pk=case_id, status__in=OPEN, due_date__lt=today, overdue_at__isnull=True)
+                .filter(pk=case_id, status__in=OPEN, overdue_at__isnull=True)
+                .filter(past)
                 .first()
             )
             if case is None:
@@ -1290,7 +1294,9 @@ def follow_renewal_date(case, new_date, *, actor, old) -> None:
     if old_due == new_date:
         return
     today = timezone.localdate()
-    cleared = case.overdue_at is not None and new_date >= today
+    cleared = case.overdue_at is not None and not renewal_dates.is_past_grace(
+        new_date, case.policy.insurance_type, today
+    )
     case.due_date = new_date
     if cleared:
         case.overdue_at = None

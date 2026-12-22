@@ -38,6 +38,7 @@ def submit_payload(ins_type):
         body = {
             "product": product,
             "name": "Meera Kapoor",
+            "organization_name": "Kapoor Textiles",
             "mobile": "98290 11122",
             "estimated_value": "2500000",
             "details": "Home loan, salaried",

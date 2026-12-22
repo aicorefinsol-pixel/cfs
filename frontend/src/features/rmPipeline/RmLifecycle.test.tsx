@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 
-import type { PipelineDetail, PipelineList, PipelineRow, SourceAnalytics, SourceJourney } from "../../api/types";
+import type { PipelineDetail, PipelineList, PipelineScoring, PipelineRow, SourceAnalytics, SourceJourney } from "../../api/types";
 import { server, signedInAs } from "../../test/server";
 import { renderApp } from "../../test/utils";
 
@@ -57,20 +57,55 @@ describe("RM pipeline lifecycles", () => {
     expect(posted).toMatchObject({ outcome: "WON", version: 3 });
   });
 
-  it("records a structured finance goal", async () => {
+  it("shows Log a Call, Meeting Follow-up and Product proposals in that order, and no Financial Goal section", async () => {
     const d: PipelineDetail = { id: 1, stage: "OPEN", lifecycle: "ACTIVE", kind: "DM_LEAD", allowed_outcomes: ["CONVERT", "NOT_INTERESTED"], origin: "DM_LEAD", lead_id: 3, client_id: null,
-      name: "Lead Lata", interested_at: null, version: 1, followup_at: null, bucket: "other", last_activity_at: null, proposals: [], calls: [], events: [],
-      goal_planning: [{ at: "2026-12-12T05:00:00Z", note: "", goal_name: "Child education", target_amount: "2500000", horizon_years: "12" }] };
+      name: "Lead Lata", interested_at: null, version: 1, followup_at: null, bucket: "other", last_activity_at: null, proposals: [], calls: [], events: [], goal_planning: [], meetings: [] };
+    server.use(signedInAs("Relationship Manager"), http.get("*/api/v1/crm/pipeline/1/", () => HttpResponse.json(d)));
+    renderApp("/crm/rm-pipeline/1");
+    const log = await screen.findByRole("heading", { name: "Log a call" });
+    const meeting = screen.getByRole("heading", { name: "Meeting Follow-up" });
+    const proposals = screen.getByRole("heading", { name: "Product proposals" });
+    expect(log.compareDocumentPosition(meeting) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(meeting.compareDocumentPosition(proposals) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText(/Finance goal|Financial goal/i)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Record Goal Planning" })).toBeNull();
+  });
+
+  it("shows the live KPI score and activity status, and states that proposals have no KPI", async () => {
+    const d: PipelineDetail = { id: 1, stage: "OPEN", lifecycle: "ACTIVE", kind: "DM_LEAD", allowed_outcomes: ["CONVERT", "NOT_INTERESTED"], origin: "DM_LEAD", lead_id: 3, client_id: null,
+      name: "Lead Lata", interested_at: null, version: 1, followup_at: null, bucket: "other", last_activity_at: null, proposals: [], calls: [], events: [], goal_planning: [], meetings: [] };
+    const kpi = (code: string, label: string) => ({ metric_code: code, kpi: code.slice(3), label, weight: "0.60", unit: "COUNT", target: "20", actual: "5", achievement_pct: "25", score_pct: "0", points: "0.00", status: "SCORED", status_reason: "" });
+    const scoring: PipelineScoring = { official: false, note: "Live preview, not official.", month: "2026-12", plan_resolved: true, plan: { name: "RM_KRA" },
+      calls: { kpi: kpi("RM_R08", "R08 Outbound calls"), items: [{ id: 5, at: "2026-12-14T05:00:00Z", status: "COUNTED", reason: "Counts once towards Outbound calls (R08).", metric: "RM_R08" }] },
+      meetings: { kpi: kpi("RM_R11", "R11 Meetings"), items: [{ id: 9, starts_at: "2026-12-15T05:00:00Z", status: "COMPLETED", score_status: "NO_KPI_RULE", reason: "No KPI rule scores a meeting with a lead." }] },
+      proposals: { kpi: null, configured: false, reason: "No Product Proposal KPI exists in the RM plan; proposals earn no points.", items: [] } };
+    server.use(signedInAs("Relationship Manager"), http.get("*/api/v1/crm/pipeline/1/", () => HttpResponse.json(d)), http.get("*/api/v1/crm/pipeline/1/scoring/", () => HttpResponse.json(scoring)));
+    renderApp("/crm/rm-pipeline/1");
+    expect(await screen.findByRole("heading", { name: "Performance score" })).toBeInTheDocument();
+    expect(await screen.findByText(/R08 Outbound calls: weight 0.60, target 20, achieved 5/)).toBeInTheDocument();
+    expect(screen.getByText("Counted")).toBeInTheDocument();
+    expect(screen.getByText("No KPI rule")).toBeInTheDocument();
+    expect(screen.getByText(/No Product Proposal KPI exists/)).toBeInTheDocument();
+  });
+
+  it("plans a meeting, and a missed meeting is rescheduled with a reason instead of being marked held", async () => {
+    const past = new Date(Date.now() - 3600_000).toISOString();
+    const d: PipelineDetail = { id: 1, stage: "OPEN", lifecycle: "ACTIVE", kind: "DM_LEAD", allowed_outcomes: ["CONVERT", "NOT_INTERESTED"], origin: "DM_LEAD", lead_id: 3, client_id: null,
+      name: "Lead Lata", interested_at: null, version: 1, followup_at: null, bucket: "other", last_activity_at: null, proposals: [], calls: [], events: [], goal_planning: [],
+      meetings: [{ id: 9, starts_at: past, ends_at: past, purpose: "Proposal", mode: "IN_PERSON", location: "", status: "SCHEDULED", reason: "", rescheduled_from: null, version: 2 }] };
     let posted: Record<string, unknown> | null = null;
     server.use(signedInAs("Relationship Manager"), http.get("*/api/v1/crm/pipeline/1/", () => HttpResponse.json(d)),
-      http.post("*/api/v1/crm/pipeline/1/goal-planning/", async ({ request }) => { posted = (await request.json()) as Record<string, unknown>; return HttpResponse.json({ id: 5 }, { status: 201 }); }));
+      http.post("*/api/v1/crm/pipeline/1/meetings/9/not-held/", async ({ request }) => { posted = (await request.json()) as Record<string, unknown>; return HttpResponse.json({ ...d.meetings![0], id: 10 }, { status: 201 }); }));
     renderApp("/crm/rm-pipeline/1");
-    expect(await screen.findByText(/Child education/)).toBeInTheDocument();
-    await userEvent.type(screen.getByLabelText("Goal name"), "Retirement");
-    await userEvent.type(screen.getByLabelText("Target amount (₹)"), "10000000");
-    await userEvent.click(screen.getByRole("button", { name: "Record Goal Planning" }));
-    await screen.findByLabelText("Goal name");
-    expect(posted).toMatchObject({ goal_name: "Retirement", target_amount: "10000000" });
+    expect(await screen.findByRole("button", { name: "Meeting held" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Reschedule" }));
+    expect(posted).toBeNull(); // a reason and a new date are mandatory
+    await userEvent.type(screen.getByLabelText(/Reason it did not happen/), "Client was travelling");
+    await userEvent.type(screen.getByLabelText("New meeting start"), "2099-01-05T11:00");
+    await userEvent.type(screen.getByLabelText("Ends"), "2099-01-05T12:00");
+    await userEvent.click(screen.getByRole("button", { name: "Reschedule" }));
+    await waitFor(() => expect(posted).not.toBeNull());
+    expect(posted).toMatchObject({ version: 2, reason: "Client was travelling" });
   });
 });
 

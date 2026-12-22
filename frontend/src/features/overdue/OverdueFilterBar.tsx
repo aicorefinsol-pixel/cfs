@@ -10,7 +10,7 @@ import { OVERDUE_CAUSE_LABEL, OVERDUE_STATUS_LABEL } from "./labels";
 export type FilterField = "status" | "reason_category" | "cause" | "department" | "priority" | "date_from" | "date_to";
 export type BarFilters = Pick<OverdueCaseFilters, FilterField>;
 
-const STATUSES: OverdueStatus[] = ["OPEN", "REASON_SUBMITTED", "REVIEWED"];
+const STATUSES: OverdueStatus[] = ["OPEN", "REASON_SUBMITTED", "CLARIFICATION_REQUIRED", "REVIEWED"];
 const DEFAULT_LABELS: Record<FilterField, string> = {
   status: "Status", reason_category: "Employee reason", cause: "Reviewer's cause", department: "Department",
   priority: "Priority", date_from: "Opened from", date_to: "Opened to",

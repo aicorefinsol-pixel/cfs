@@ -67,7 +67,7 @@ export function OperationsMonitorPage() {
 
   return (
     <Stack spacing={3}>
-      <Typography variant="h2" component="h1">Operations monitor</Typography>
+      <Typography variant="h2" component="h1">CFS Monitor</Typography>
       {team && teamDepartment && <Typography>Your department: <strong>{teamDepartment.code} — {teamDepartment.name}</strong></Typography>}
       <Stack direction={{ xs: "column", md: "row" }} spacing={2} sx={{ alignItems: { md: "center" } }}>
         <ToggleButtonGroup exclusive size="small" value={mode} onChange={(_, v: Mode | null) => v && setMode(v)} aria-label="Date">

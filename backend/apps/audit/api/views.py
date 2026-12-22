@@ -6,7 +6,7 @@ from apps.core.permissions import require_perm
 from apps.core.serializers import ErrorSerializer
 
 from .. import selectors
-from .serializers import AuditLogSerializer
+from .serializers import AuditLogSerializer, LoginHistorySerializer
 
 CanViewAuditLog = require_perm("audit.view_audit_log")
 
@@ -38,3 +38,33 @@ class AuditLogListView(ListAPIView):
 
     def get_queryset(self):
         return selectors.search(self.request.query_params, user=self.request.user)
+
+
+@extend_schema(
+    tags=["audit"],
+    parameters=[
+        OpenApiParameter("outcome", OpenApiTypes.STR, description="SUCCESS, FAILED or SIGN_OUT"),
+        OpenApiParameter(
+            "email", OpenApiTypes.STR, description="Text in the account or attempted email"
+        ),
+        OpenApiParameter("actor", OpenApiTypes.INT, description="User id"),
+        OpenApiParameter("from", OpenApiTypes.STR, description="Date (IST day) or ISO datetime"),
+        OpenApiParameter(
+            "to", OpenApiTypes.STR, description="Date (IST day, inclusive) or ISO datetime"
+        ),
+    ],
+    responses={
+        200: LoginHistorySerializer(many=True),
+        400: ErrorSerializer,
+        401: ErrorSerializer,
+        403: ErrorSerializer,
+    },
+)
+class LoginHistoryListView(ListAPIView):
+    """Read-only sign-in trail (logins, failed logins, sign-outs); audit-log permission."""
+
+    permission_classes = [CanViewAuditLog]
+    serializer_class = LoginHistorySerializer
+
+    def get_queryset(self):
+        return selectors.login_history(self.request.query_params)

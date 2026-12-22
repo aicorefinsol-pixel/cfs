@@ -52,7 +52,7 @@ describe("BackToList", () => {
   const at = (state: unknown) => render(<MemoryRouter initialEntries={[{ pathname: "/business-leads/5", state }]}><BackToList /></MemoryRouter>);
   it("defaults to the Business leads list", () => {
     at(undefined);
-    expect(screen.getByRole("link", { name: "← CFS Leads" })).toHaveAttribute("href", "/business-leads");
+    expect(screen.getByRole("link", { name: "← Leads" })).toHaveAttribute("href", "/business-leads");
   });
   it("returns to the RM Workspace address it was given", () => {
     at({ returnTo: "/rm-workspace?tab=business&view=sent&product=SIP&status=IN_PROGRESS&stage=rm_contact" });
@@ -60,7 +60,7 @@ describe("BackToList", () => {
   });
   it.each(["https://evil.example", "//evil.example", "/admin", 42])("ignores an unsafe target %j", (bad) => {
     at({ returnTo: bad });
-    expect(screen.getByRole("link", { name: "← CFS Leads" })).toHaveAttribute("href", "/business-leads");
+    expect(screen.getByRole("link", { name: "← Leads" })).toHaveAttribute("href", "/business-leads");
   });
 });
 
@@ -105,7 +105,7 @@ describe("Back from a Business lead", () => {
     const back = await screen.findByRole("link", { name: "← RM Workspace" });
     expect(back).toHaveAttribute("href", WS);
     await userEvent.click(back);
-    expect(await screen.findByRole("tab", { name: "CFS Leads", selected: true })).toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: "Leads", selected: true })).toBeInTheDocument();
     expect(await screen.findByRole("tab", { name: "Sent by me", selected: true })).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Product" })).toHaveTextContent("SIP");
     expect(screen.getByRole("combobox", { name: "Status" })).toHaveTextContent("IN PROGRESS");
@@ -132,17 +132,17 @@ describe("Back from a Business lead", () => {
     serveLead("Digital Marketing Executive");
     renderApp("/business-leads");
     await userEvent.click(await screen.findByRole("link", { name: "Open" }));
-    const back = await screen.findByRole("link", { name: "← CFS Leads" });
+    const back = await screen.findByRole("link", { name: "← Leads" });
     expect(back).toHaveAttribute("href", "/business-leads");
     expect(screen.queryByRole("link", { name: "← RM Workspace" })).not.toBeInTheDocument();
     await userEvent.click(back);
-    expect(await screen.findByRole("table", { name: "CFS Leads" })).toBeInTheDocument();
+    expect(await screen.findByRole("table", { name: "Leads" })).toBeInTheDocument();
   });
 
   it("a lead opened by address (no state) returns to /business-leads", async () => {
     serveLead();
     renderApp("/business-leads/5/work");
-    expect(await screen.findByRole("link", { name: "← CFS Leads" })).toHaveAttribute("href", "/business-leads");
+    expect(await screen.findByRole("link", { name: "← Leads" })).toHaveAttribute("href", "/business-leads");
   });
 
   it("a follow-up opened from the RM Workspace returns to the follow-ups page it came from", async () => {

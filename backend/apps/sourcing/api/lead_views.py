@@ -425,6 +425,13 @@ class LeadListView(GenericAPIView):
             qs = qs.filter(status="COMPLETED")
         if p.get("q"):
             qs = qs.filter(name__icontains=p["q"])
+        # Dec 2026: RM-wise filter on the real responsible-RM relationship (assigned_rm). It narrows
+        # the already-scoped queryset, so it can never reveal a lead outside the caller's scope.
+        rm = p.get("assigned_rm")
+        if rm not in (None, ""):
+            if not str(rm).isdigit():
+                raise FieldValidationError(fields={"assigned_rm": ["Choose a valid RM."]})
+            qs = qs.filter(assigned_rm_id=int(rm))
         page = self.paginate_queryset(
             qs.select_related("parent", "existing_client", "payment").order_by("-id")
         )

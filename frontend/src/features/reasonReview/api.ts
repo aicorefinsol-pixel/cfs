@@ -9,7 +9,9 @@ export interface ReviewRow {
 export interface ReviewCase extends ReviewRow { log: { kind: string; status_after: string; comment: string; by: string; at: string }[]; can_review: boolean }
 export interface ReviewQueue { count: number; page: number; page_size: number; results: ReviewRow[]; can_review: boolean; read_only: boolean }
 
-export const SOURCES: Record<string, string> = { CFS_LEADS: "CFS Leads", INSURANCE_LEADS: "Insurance Leads", LOAN_LEADS: "Loan Leads", HR_HIRING: "HR Hiring" };
+/** 21 Dec 2026: employee accounts call the CFS leads list "Leads"; Admin accounts keep "CFS Pipeline" (label only). */
+export const sourceLabel = (source: string, isAdmin: boolean) => (source === "CFS_LEADS" && !isAdmin ? "Leads" : SOURCES[source]);
+export const SOURCES: Record<string, string> = { CFS_LEADS: "CFS Pipeline", INSURANCE_LEADS: "Insurance Leads", LOAN_LEADS: "Loan Leads", HR_HIRING: "HR Hiring" };
 export const STATUSES: Record<string, string> = {
   PENDING_REVIEW: "Pending review", ACCEPTED: "Accepted", REJECTED: "Rejected", CLARIFICATION_REQUIRED: "Clarification required", NO_REASON: "Reason not submitted",
 };

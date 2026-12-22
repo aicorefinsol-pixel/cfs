@@ -1,6 +1,7 @@
-/** P4 (27 Oct 2026): scheduled IAP sessions. Planning a session is separate from filing it: once
- * the session has taken place the RM records the actual date, attendance and evidence, which
- * goes through the existing IAP filing and HR verification. A plan never counts for R12. */
+/** P4 (27 Oct 2026), changed Dec 2026: scheduled IAP sessions. Planning a session is separate from
+ * submitting it: once the session has taken place the RM submits the signed attendance sheet to
+ * Digital Marketing (the only normal route; the older "record with text references" action was
+ * retired from this screen, its API stays for history). A plan alone never counts for R12. */
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, Tab, Tabs, TextField, Typography } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -56,7 +57,7 @@ export function ScheduleIapDialog({ iap, onClose }: { iap: IapRow; onClose: () =
           <TextField label="Expected attendees" value={form.expected} onChange={(e) => set({ expected: e.target.value.replace(/\D/g, "") })} slotProps={{ htmlInput: { inputMode: "numeric" } }} />
         </Stack>
         <TextField label="Notes" multiline minRows={2} value={form.notes} onChange={(e) => set({ notes: e.target.value })} />
-        <Typography variant="body2" color="text.secondary">A scheduled session does not count for the IAP KPI. Record it as held, with attendance and evidence, after it takes place.</Typography>
+        <Typography variant="body2" color="text.secondary">A scheduled session does not count for the IAP KPI. After it takes place, submit the signed attendance sheet to Digital Marketing; the session is then filed for the IAP KPI.</Typography>
         <ApiErrorAlert error={onlyGeneral(save.error)} />
       </Stack></DialogContent>
       <DialogActions><Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={save.isPending || !form.date || !form.time} onClick={() => save.mutate()}>Schedule</Button></DialogActions>
@@ -64,70 +65,70 @@ export function ScheduleIapDialog({ iap, onClose }: { iap: IapRow; onClose: () =
   );
 }
 
-function RecordDialog({ plan, onClose }: { plan: IapScheduled; onClose: () => void }) {
+/** Dec 2026: HR-IAP-style handover. The RM attaches the real signed attendance sheet and submits
+ * it to Digital Marketing; the session is filed and its R12 result is shown straight away. */
+function HandoverDialog({ plan, onClose }: { plan: IapScheduled; onClose: () => void }) {
   const qc = useQueryClient();
-  const [form, setForm] = useState({ held_on: istDate(plan.starts_at), attendee_count: plan.expected_attendees != null ? String(plan.expected_attendees) : "", attendance: "", leads: "", notes: "" });
+  const [form, setForm] = useState({ held_on: istDate(plan.starts_at), attendee_count: plan.expected_attendees != null ? String(plan.expected_attendees) : "", notes: "" });
+  const [file, setFile] = useState<File | null>(null);
+  const [done, setDone] = useState<IapScheduled | null>(null);
   const save = useMutation({
-    mutationFn: (confirmDistinct: boolean) => scheduleApi.fileIap(plan.id, { version: plan.version, held_on: form.held_on, attendee_count: Number(form.attendee_count),
-      attendance_evidence_ref: form.attendance, lead_list_evidence_ref: form.leads, notes: form.notes, ...(confirmDistinct ? { confirm_distinct: true } : {}) }),
-    onSuccess: async () => {
+    mutationFn: (confirmDistinct: boolean) => scheduleApi.submitHandover(plan.id, { version: plan.version, held_on: form.held_on,
+      attendee_count: Number(form.attendee_count), file: file as File, notes: form.notes, ...(confirmDistinct ? { confirm_distinct: true } : {}) }),
+    onSuccess: async (row) => {
       await qc.invalidateQueries({ queryKey: KEY }); await qc.invalidateQueries({ queryKey: SCHEDULE_KEY }); await qc.invalidateQueries({ queryKey: ["crm-iaps"] });
-      onClose();
+      setDone(row);
     },
   });
-  const set = (patch: Partial<typeof form>) => { save.reset(); link.reset(); setForm({ ...form, ...patch }); };
-  const ready = !!form.held_on && /^\d+$/.test(form.attendee_count) && !!form.attendance.trim() && !!form.leads.trim();
-  // P6 (owner decision, 27 Oct 2026): one IAP can hold several sessions (batches) a day.
-  // - the same attendance sheet already filed that day is the SAME session: never filed twice;
-  //   the plan can be linked to it when that session has no plan yet;
-  // - other sessions filed that day without a plan: link the plan to the one it was, or
-  //   confirm that this was a different session and file it.
+  const set = (patch: Partial<typeof form>) => { save.reset(); setForm({ ...form, ...patch }); };
+  const ready = !!form.held_on && /^\d+$/.test(form.attendee_count) && file !== null;
   const err = save.error instanceof ApiError ? save.error : null;
-  const duplicate = err?.code === "iap_session_duplicate";
-  const sameDay = err?.code === "iap_same_day_session_filed" ? (err.fields?.same_day_sessions ?? []).map(Number) : [];
-  const linkable = duplicate ? (err?.fields?.linkable_session ?? []).map(Number) : sameDay;
-  const link = useMutation({
-    mutationFn: (session: number) => scheduleApi.linkIap(plan.id, plan.version, session),
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: KEY }); await qc.invalidateQueries({ queryKey: SCHEDULE_KEY }); onClose(); },
-  });
+  const sameDay = err?.code === "iap_same_day_session_filed";
+  const result = done?.handover;
   return (
-    <Dialog open onClose={onClose} fullWidth maxWidth="sm" aria-labelledby="record-iap-title">
-      <DialogTitle id="record-iap-title">Record the completed session at {plan.company}</DialogTitle>
+    <Dialog open onClose={onClose} fullWidth maxWidth="sm" aria-labelledby="handover-iap-title">
+      <DialogTitle id="handover-iap-title">Submit the attendance sheet for {plan.company}</DialogTitle>
       <DialogContent><Stack spacing={2} sx={{ pt: 1 }}>
-        <Alert severity="info" variant="outlined">Enter what actually happened. It is filed like any IAP session and goes to HR for verification.</Alert>
-        <TextField type="date" label="Held on" required value={form.held_on} onChange={(e) => set({ held_on: e.target.value })} slotProps={{ inputLabel: { shrink: true } }}
-          error={!!fieldErr(save.error, "held_on")} helperText={fieldErr(save.error, "held_on")} />
-        <TextField label="Actual attendees" required value={form.attendee_count} onChange={(e) => set({ attendee_count: e.target.value.replace(/\D/g, "") })}
-          error={!!fieldErr(save.error, "attendee_count")} helperText={fieldErr(save.error, "attendee_count")} slotProps={{ htmlInput: { inputMode: "numeric" } }} />
-        <TextField label="Attendance evidence (sheet / photo reference)" required value={form.attendance} onChange={(e) => set({ attendance: e.target.value })}
-          error={!!fieldErr(save.error, "attendance_evidence_ref")} helperText={fieldErr(save.error, "attendance_evidence_ref")} />
-        <TextField label="Lead list evidence (reference)" required value={form.leads} onChange={(e) => set({ leads: e.target.value })}
-          error={!!fieldErr(save.error, "lead_list_evidence_ref")} helperText={fieldErr(save.error, "lead_list_evidence_ref")} />
-        <TextField label="Notes" multiline value={form.notes} onChange={(e) => set({ notes: e.target.value })} />
-        <ApiErrorAlert error={duplicate || sameDay.length > 0 ? null : onlyGeneral(save.error)} />
-        {(duplicate || sameDay.length > 0) && (
-          <Alert severity="warning" aria-label={duplicate ? "Already filed" : "Sessions already filed that day"}>
-            <Stack spacing={1}>
-              <Typography variant="body2">{err?.message}</Typography>
-              <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", rowGap: 1 }}>
-                {linkable.map((id) => (
-                  <Button key={id} size="small" variant="outlined" disabled={link.isPending || save.isPending} onClick={() => link.mutate(id)}>
-                    Link this plan to session {id}
-                  </Button>
-                ))}
-                {sameDay.length > 0 && (
-                  <Button size="small" variant="contained" disabled={link.isPending || save.isPending} onClick={() => save.mutate(true)}>
-                    It was a different session – file it
-                  </Button>
-                )}
-              </Stack>
-            </Stack>
-          </Alert>
-        )}
-        <ApiErrorAlert error={link.error} />
+        {result ? <HandoverResult handover={result} /> : (<>
+          <Alert severity="info" variant="outlined">Attach the signed attendance sheet of the session that took place. It goes to Digital Marketing and the session is filed for your IAP KPI (R12) immediately.</Alert>
+          <TextField type="date" label="Held on" required value={form.held_on} onChange={(e) => set({ held_on: e.target.value })} slotProps={{ inputLabel: { shrink: true } }}
+            error={!!fieldErr(save.error, "held_on")} helperText={fieldErr(save.error, "held_on")} />
+          <TextField label="Actual attendees" required value={form.attendee_count} onChange={(e) => set({ attendee_count: e.target.value.replace(/\D/g, "") })}
+            error={!!fieldErr(save.error, "attendee_count")} helperText={fieldErr(save.error, "attendee_count")} slotProps={{ htmlInput: { inputMode: "numeric" } }} />
+          <Stack spacing={0.5}>
+            <Button component="label" variant="outlined" aria-label="Attendance sheet file">
+              {file ? file.name : "Choose attendance sheet (PDF, PNG or JPG)"}
+              <input hidden type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" aria-label="Attendance sheet"
+                onChange={(e) => { save.reset(); setFile(e.target.files?.[0] ?? null); }} />
+            </Button>
+            {fieldErr(save.error, "file") && <Typography variant="caption" color="error">{fieldErr(save.error, "file")}</Typography>}
+          </Stack>
+          <TextField label="Notes" multiline value={form.notes} onChange={(e) => set({ notes: e.target.value })} />
+          {sameDay && <Alert severity="warning" action={<Button size="small" disabled={save.isPending} onClick={() => save.mutate(true)}>It was a different session – submit</Button>}>{err?.message}</Alert>}
+          <ApiErrorAlert error={sameDay ? null : onlyGeneral(save.error)} />
+        </>)}
       </Stack></DialogContent>
-      <DialogActions><Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={!ready || save.isPending} onClick={() => save.mutate(false)}>File session</Button></DialogActions>
+      <DialogActions>
+        {result ? <Button onClick={onClose}>Close</Button> : (<><Button onClick={onClose}>Cancel</Button>
+          <Button variant="contained" disabled={!ready || save.isPending} onClick={() => save.mutate(false)}>Submit to Digital Marketing</Button></>)}
+      </DialogActions>
     </Dialog>
+  );
+}
+
+function HandoverResult({ handover }: { handover: NonNullable<IapScheduled["handover"]> }) {
+  const snap = handover.r12_snapshot ?? {};
+  return (
+    <Stack spacing={1} aria-label="Handover result">
+      <Alert severity={handover.r12_counts ? "success" : "warning"}>
+        {handover.r12_counts ? "Submitted. This session counts for R12." : `Submitted. No R12 credit: ${handover.r12_reason}`}
+      </Alert>
+      {handover.r12_counts && snap.available && (
+        <Typography variant="body2">R12 for {snap.month}: {snap.actual} session(s), {snap.points} points of {snap.weight}.</Typography>
+      )}
+      {handover.r12_counts && <Typography variant="body2" color="text.secondary">Provisional until the monthly KRA is finalised.</Typography>}
+      {handover.r12_counts && !snap.available && <Typography variant="body2" color="text.secondary">{snap.reason ?? "Your KRA preview will show the points."}</Typography>}
+    </Stack>
   );
 }
 
@@ -135,8 +136,8 @@ const STATUS_TABS = [["SCHEDULED", "Scheduled"], ["FILED", "Held and filed"], ["
 
 export function ScheduledIapsPanel() {
   const [status, setStatus] = useState("SCHEDULED");
-  const [recording, setRecording] = useState<IapScheduled | null>(null);
   const [opened, setOpened] = useState<IapScheduled | null>(null);
+  const [handing, setHanding] = useState<IapScheduled | null>(null);
   // P7 (design review): one request for the RM's own plans; the status tabs, their counts and the
   // summary figures are counted from it.
   const list = useQuery({ queryKey: [...KEY, "ALL"], queryFn: () => scheduleApi.iapScheduled(undefined) });
@@ -150,11 +151,16 @@ export function ScheduledIapsPanel() {
     { key: "topic", header: "Topic", render: (s) => s.topic || "—" },
     { key: "expected", header: "Expected", render: (s) => s.expected_attendees ?? "—" },
     { key: "status", header: "Status", render: (s) => s.status === "SCHEDULED" && started(s)
-      ? <StatusChip label="Ready to record" tone="warning" /> : <StatusChip label={STATUS_LABEL[s.status] ?? s.status} tone={STATUS_TONE[s.status]} /> },
-    { key: "actions", header: "", render: (s) => s.status !== "SCHEDULED" ? null : (
+      ? <StatusChip label="Ready to submit" tone="warning" /> : <StatusChip label={STATUS_LABEL[s.status] ?? s.status} tone={STATUS_TONE[s.status]} /> },
+    { key: "dm", header: "Digital Marketing", render: (s) => s.handover
+      ? <StatusChip label={s.handover.r12_counts ? "Submitted · R12 counted" : "Submitted · no R12 credit"} tone={s.handover.r12_counts ? "success" : "warning"} />
+      : s.dm_task ? `Pamphlet task ${s.dm_task.reference}` : s.status === "SCHEDULED" ? "Task pending set-up" : "—" },
+    { key: "actions", header: "", render: (s) => s.handover ? (
+      <Button size="small" component="a" href={s.handover.download_url} aria-label={`Download attendance sheet ${s.handover.original_filename}`}>Attendance sheet</Button>
+    ) : s.status !== "SCHEDULED" ? null : (
       <Stack direction="row" spacing={0.5}>
         <Button size="small" onClick={() => setOpened(s)}>Reschedule / cancel</Button>
-        <Button size="small" disabled={!started(s)} title={started(s) ? undefined : "Available once the session has started"} onClick={() => setRecording(s)}>Record completed session</Button>
+        <Button size="small" variant="contained" disabled={!started(s)} title={started(s) ? undefined : "Available once the session has started"} onClick={() => setHanding(s)}>Submit attendance sheet</Button>
       </Stack>) },
   ];
   return (
@@ -162,8 +168,8 @@ export function ScheduledIapsPanel() {
       {!list.isError && (
         <SummaryTiles label="Scheduled IAP summary" tiles={[
           { label: "Upcoming", value: all?.filter((s) => s.status === "SCHEDULED" && !started(s)).length },
-          { label: "Ready to record", value: all?.filter((s) => s.status === "SCHEDULED" && started(s)).length, attention: true,
-            hint: "Started; record the session with its evidence" },
+          { label: "Ready to submit", value: all?.filter((s) => s.status === "SCHEDULED" && started(s)).length, attention: true,
+            hint: "Started; submit the attendance sheet" },
           { label: "Held and filed", value: count("FILED"), hint: "Counted for R12 only through the filed session" },
           { label: "Cancelled", value: count("CANCELLED") },
         ]} />
@@ -174,7 +180,7 @@ export function ScheduledIapsPanel() {
       <ApiErrorAlert error={list.error} />
       <DataTable caption="Scheduled IAP sessions" columns={columns} rows={rows} getRowId={(s) => s.id} loading={list.isFetching}
         total={rows.length} page={0} onPageChange={() => undefined} emptyMessage="No scheduled IAP sessions. Use “Schedule session” on an IAP." />
-      {recording && <RecordDialog plan={recording} onClose={() => setRecording(null)} />}
+      {handing && <HandoverDialog plan={handing} onClose={() => setHanding(null)} />}
       {opened && <EventDialog event={asEvent(opened)} onClose={() => setOpened(null)} />}
     </Stack>
   );

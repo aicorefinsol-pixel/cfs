@@ -1,10 +1,25 @@
-import type { OverdueCause, OverdueOpenedVia, OverdueStatus } from "../../api/types";
+import type { OverdueCause, OverdueHistoryKind, OverdueOpenedVia, OverdueReviewDecision, OverdueStatus } from "../../api/types";
 
 /** The backend's own choice labels (apps/overdue/models.py). */
 export const OVERDUE_STATUS_LABEL: Record<OverdueStatus, string> = {
   OPEN: "Reason needed",
   REASON_SUBMITTED: "Reason submitted",
   REVIEWED: "Reviewed",
+  CLARIFICATION_REQUIRED: "Clarification required",
+};
+
+export const OVERDUE_DECISION_LABEL: Record<OverdueReviewDecision, string> = {
+  ACCEPTED: "Accepted",
+  REJECTED: "Rejected",
+  CLARIFICATION_REQUIRED: "Clarification required",
+};
+
+export const OVERDUE_HISTORY_LABEL: Record<OverdueHistoryKind, string> = {
+  REASON_SUBMITTED: "Reason submitted",
+  REASON_RESUBMITTED: "Reason resubmitted",
+  ACCEPTED: "Accepted",
+  REJECTED: "Rejected",
+  CLARIFICATION_REQUESTED: "Clarification requested",
 };
 
 export const OVERDUE_CAUSE_LABEL: Record<OverdueCause, string> = {

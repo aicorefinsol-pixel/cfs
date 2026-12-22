@@ -167,8 +167,13 @@ def test_new_migrations_follow_the_dependency_order_of_the_real_graph():
     # along the release (0001-0013) and then along each of the two branches that start after it
     # (Insurance work 0014-0017, CFS ONE 0014-0016); the 0018 merge has both branches behind it
     release = insurance_keys()
-    cfs_one = [k for k in all_insurance_keys() if k not in release and k not in work_keys()][:-1]
-    merge = all_insurance_keys()[-1]
+    later = [k for k in all_insurance_keys() if k[1][:4] in ("0018", "0019")]
+    cfs_one = [
+        k
+        for k in all_insurance_keys()
+        if k not in release and k not in work_keys() and k not in later
+    ]
+    merge = next(k for k in later if k[1].startswith("0018_merge"))  # 0019 (19 Dec 2026) follows it
     assert [name[:4] for _, name in cfs_one] == ["0014", "0015", "0016"], cfs_one
     assert merge[1].startswith("0018_merge"), merge
     for chain in (release + work_keys(), release + cfs_one):

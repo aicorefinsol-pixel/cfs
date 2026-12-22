@@ -101,6 +101,7 @@ def make_client(marketing, rm_employee):
         "/api/v1/leads/",
         {
             "name": CLIENT_NAME,
+            "organization_name": "E2E Organization Alpha",
             "phone": "+91 90000 00001",
             "source": "META_ADS",
             "source_detail": "E2E seed",

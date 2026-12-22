@@ -92,7 +92,6 @@ export function KraMonthsPage() {
         {field("month", "Month", MONTH_NAMES.map((name, i) => [String(i + 1), name]), 150)}
         {field("department", "Department", departments.map((d) => [String(d.id), d.code]), 150)}
         {field("employee", "Employee", (employees?.results ?? []).map((e) => [String(e.id), e.full_name]), 220)}
-        {field("status", "Status", Object.entries(STATUS_LABEL), 160)}
         {field("band", "Band", bands.map((b) => [b, b]), 200)}
         {field("provisional", "Provisional", [["true", "Provisional"], ["false", "Month closed"]], 160)}
       </Stack>

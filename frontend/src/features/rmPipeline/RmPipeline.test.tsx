@@ -34,10 +34,11 @@ describe("RM pipeline", () => {
     expect(screen.getByText("Overdue: 1")).toBeInTheDocument();
   });
 
-  it("shows Goal Planning as an activity and only the products not yet proposed", async () => {
+  it("shows the call and meeting sections, no Financial Goal, and only the products not yet proposed", async () => {
     server.use(signedInAs("Relationship Manager"), http.get("*/api/v1/crm/pipeline/5/", () => HttpResponse.json(DETAIL)));
     renderApp("/crm/rm-pipeline/5");
-    expect(await screen.findByText(/It is not a product and never counts as revenue/)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Meeting Follow-up" })).toBeInTheDocument();
+    expect(screen.queryByText(/never counts as revenue/)).toBeNull();
     expect(screen.getByLabelText("SIP proposal")).toBeInTheDocument();
     await userEvent.click(screen.getByLabelText("Propose a product"));
     const options = screen.getAllByRole("option").map((o) => o.textContent);

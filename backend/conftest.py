@@ -301,3 +301,29 @@ def allow_audit_log_truncate_during_tests(
             # Restore every trigger that was disabled during test setup.
             for table, trigger in existing_guards:
                 cursor.execute(f"ALTER TABLE {table} ENABLE TRIGGER {trigger};")
+
+
+# Modules that test the Organization Name rule itself keep the strict behaviour.
+_ORG_RULE_MODULES = ("test_organization_and_rm_filter", "test_org_name_all_routes_dec21")
+
+
+@pytest.fixture(autouse=True)
+def _default_organization_name_for_service_calls(request, monkeypatch):
+    """Dec 2026: leads.services.create_lead refuses a lead without an Organization Name. Older
+    tests build leads through the service only to test other rules (KPI, SLA, closures), so a call
+    that does not mention the field gets a stand-in here. Production code is not affected, and the
+    modules that test the rule itself are left strict."""
+    if request.module.__name__.endswith(_ORG_RULE_MODULES):
+        yield
+        return
+    from apps.leads import services
+
+    real = services.create_lead
+
+    def create_lead(*, actor, data, override_reason=None):
+        if not (data.get("organization_name") or "").strip():
+            data = {**data, "organization_name": "Test Organization"}
+        return real(actor=actor, data=data, override_reason=override_reason)
+
+    monkeypatch.setattr(services, "create_lead", create_lead)
+    yield

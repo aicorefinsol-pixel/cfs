@@ -10,6 +10,7 @@ import { tasksApi } from "../../api/endpoints";
 import type { TaskAction, TaskDetail } from "../../api/types";
 import { DateTimeText } from "../../components/DateTimeText";
 import { acknowledgmentLabel, PRIORITY_LABEL, STATUS_LABEL, VERIFICATION_LABEL } from "./labels";
+import { IapHandoverPanel } from "./IapHandoverPanel";
 import { AttachmentList, AttachmentPicker, CommentComposer, HIDDEN_TEXT, HiddenTextNote } from "./TaskDiscussion";
 import { EMPTY_WORK_REPORT, trimmedReport, workReportReady, WorkReportFields, WorkReportView, type WorkReport } from "./WorkReportFields";
 
@@ -223,6 +224,7 @@ export function TaskDetailDialog({ taskId, onClose }: { taskId: number | null; o
             </Stack>
             <Divider />
             <Typography variant="h3" component="h2">Attachments</Typography>
+            <IapHandoverPanel taskId={task.id} templateCode={task.template?.code} />
             <AttachmentList taskId={task.id} attachments={attachments} />
             {allowed.has("attach") && <AttachmentPicker taskId={task.id} label="Choose files (PDF, PNG, JPG, XLSX, EML · max 10 MB)" />}
             <Divider />
