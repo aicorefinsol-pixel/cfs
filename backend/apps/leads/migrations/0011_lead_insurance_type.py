@@ -5,7 +5,7 @@ import django.db.models.deletion
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("insurance", "0019_insurance_type_set_health_general_life_other"),
+        ("insurance", "0001_initial"),
         ("leads", "0010_organization_name"),
     ]
 
