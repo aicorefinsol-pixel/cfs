@@ -1,4 +1,4 @@
-# Add the optional managed Insurance type to Marketing leads. Historical leads remain NULL.
+﻿# Add the optional managed Insurance type to Marketing leads. Historical leads remain NULL.
 from django.db import migrations, models
 import django.db.models.deletion
 
@@ -27,4 +27,3 @@ class Migration(migrations.Migration):
             field=models.CharField(max_length=200, blank=True, default=""),
         ),
     ]
-}

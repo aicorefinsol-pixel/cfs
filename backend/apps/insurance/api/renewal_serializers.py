@@ -4,8 +4,8 @@ from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from ..models import ClientResponse, RenewalCaseStatus, RenewalFollowUpStatus
 from .. import renewal_dates
+from ..models import ClientResponse, RenewalCaseStatus, RenewalFollowUpStatus
 from ..renewal_services import MANUAL_OUTCOMES, OPEN, can_work
 from .serializers import _partial, _person, type_display
 
@@ -64,7 +64,9 @@ class RenewalCaseSerializer(serializers.Serializer):
     status = serializers.CharField(help_text=_STATUS_HELP)
     status_label = serializers.CharField(source="get_status_display")
     is_open = serializers.SerializerMethodField()
-    is_overdue = serializers.SerializerMethodField(help_text="Open and beyond the insurance type grace period after the renewal date")
+    is_overdue = serializers.SerializerMethodField(
+        help_text="Open and beyond the insurance type grace period after the renewal date"
+    )
     overdue_at = serializers.DateTimeField(allow_null=True)
     days_to_expiry = serializers.SerializerMethodField()
     assigned_to = RenewalEmployeeRefSerializer(allow_null=True)

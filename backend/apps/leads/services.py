@@ -162,15 +162,11 @@ def _insurance_type_fields(type_id, details="", *, allow_inactive_id=None):
         raise FieldValidationError(
             fields={"insurance_type": ["Choose a valid insurance type."]}
         ) from None
-    option = InsuranceOption.objects.filter(
-        pk=option_id, kind=OptionKind.INSURANCE_TYPE
-    ).first()
+    option = InsuranceOption.objects.filter(pk=option_id, kind=OptionKind.INSURANCE_TYPE).first()
     if option is None or (not option.is_active and option.pk != allow_inactive_id):
         raise FieldValidationError(fields={"insurance_type": ["Choose an active insurance type."]})
     if len(details) > 200:
-        raise FieldValidationError(
-            fields={"insurance_type_details": ["At most 200 characters."]}
-        )
+        raise FieldValidationError(fields={"insurance_type_details": ["At most 200 characters."]})
     if option.requires_details and not details:
         raise FieldValidationError(
             fields={"insurance_type_details": ["Enter the custom insurance type."]}

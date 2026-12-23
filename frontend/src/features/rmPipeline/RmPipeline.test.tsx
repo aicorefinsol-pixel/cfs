@@ -17,7 +17,7 @@ const LIST: PipelineList = { as_of: "2026-12-13T05:00:00Z", counts: { overdue: 1
 const DETAIL: PipelineDetail = { id: 5, stage: "OPEN", lifecycle: "ACTIVE", kind: "DM_LEAD", allowed_outcomes: ["CONVERT", "NOT_INTERESTED"], origin: "DM_LEAD", lead_id: 7, client_id: null, name: "Asha Verma", interested_at: "2026-12-13T05:00:00Z", version: 1,
   followup_at: null, bucket: "other", last_activity_at: null, goal_planning: [], calls: [], events: [], proposals: [
     { id: 11, product: "SIP", expected_amount: "50000", notes: "", proposed_at: "2026-12-13T05:00:00Z", response: "PENDING", responded_at: null, interest_level: "", objection: "", next_followup_at: null, request_id: null, request_status: "", version: 1 }] };
-const MINE: MyLead = { id: 7, ref: "L-000007", name: "Asha Verma", phone: "9876543210", email: "", city: "Jaipur", product_interest: "", stage: "ASSIGNED",
+const MINE: MyLead = { insurance_type: null, insurance_type_details: "", id: 7, ref: "L-000007", name: "Asha Verma", phone: "9876543210", email: "", city: "Jaipur", product_interest: "", stage: "ASSIGNED",
   assigned_at: "2026-10-13T05:00:00Z", call_history: [], next_followup_at: null, closure_pending: null, last_closure_rejection: null };
 
 describe("RM pipeline", () => {

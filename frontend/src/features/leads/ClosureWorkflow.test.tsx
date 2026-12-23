@@ -7,7 +7,7 @@ import type { ClosureRecord, ClosureRmView, LeadCallHistory, LeadDetail, MyLead 
 import { server, signedInAs } from "../../test/server";
 import { renderApp } from "../../test/utils";
 
-const MINE: MyLead = { id: 7, ref: "L-000007", name: "Asha Verma", phone: "9876543210", email: "", city: "Jaipur",
+const MINE: MyLead = { insurance_type: null, insurance_type_details: "", id: 7, ref: "L-000007", name: "Asha Verma", phone: "9876543210", email: "", city: "Jaipur",
   product_interest: "", stage: "ASSIGNED", assigned_at: "2026-10-13T05:00:00Z", call_history: [], next_followup_at: null,
   closure_pending: null, last_closure_rejection: null };
 const PENDING_RM: ClosureRmView = { id: 3, status: "PENDING", reason: "Has own adviser", requested_at: "2026-10-15T05:00:00Z",
@@ -17,7 +17,7 @@ const call = (id: number, by: string, notes: string): LeadCallHistory => ({ id, 
 
 const rec = (over: Partial<ClosureRecord> = {}): ClosureRecord => ({ id: 3, status: "PENDING", reason: "Has own adviser", requested_at: "2026-10-15T05:00:00Z",
   requested_by: "Ravi RM", decided_at: null, decided_by: null, decision_note: "", ...over });
-const DETAIL: LeadDetail = {
+const DETAIL: LeadDetail = { insurance_type: null, insurance_type_details: "",
   id: 7, ref: "L-000007", name: "Asha Verma", phone: "9876543210", email: "", city: "Jaipur", product_interest: "", stage: "ASSIGNED",
   assigned_rm: 5, assigned_rm_name: "Rina RM", rm_inactive_reason: null, version: 4, created_at: "2026-10-13T05:00:00Z",
   marketing_remarks: "", assigned_at: "2026-10-13T05:00:00Z", events: [], assignments: [], call_history: [], next_followup_at: null,

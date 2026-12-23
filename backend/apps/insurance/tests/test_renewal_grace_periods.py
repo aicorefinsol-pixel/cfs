@@ -31,9 +31,9 @@ from .cov_b_support import (  # noqa: F401, F811  (fixtures + helpers)
 pytestmark = pytest.mark.django_db
 
 
-def _typed(policy_due, option, days=10):
+def _typed(policy_due, option, days=10, **policy_kwargs):
     """A policy whose renewal date is TODAY + days, with the given insurance type."""
-    policy = policy_due(days)
+    policy = policy_due(days, **policy_kwargs)
     InsurancePolicy.objects.filter(pk=policy["id"]).update(insurance_type=option)
     return policy
 
@@ -138,10 +138,30 @@ def test_case_api_overdue_flag_follows_the_type_grace_period(policy_due, life, o
     health_due = health_case.due_date
 
     # The API's live badge follows the same inclusive last-grace-day rule as the scheduler.
-    assert RenewalCaseSerializer(life_case, context={"today": life_due + timedelta(days=30)}).data["is_overdue"] is False
-    assert RenewalCaseSerializer(life_case, context={"today": life_due + timedelta(days=31)}).data["is_overdue"] is True
-    assert RenewalCaseSerializer(health_case, context={"today": health_due + timedelta(days=15)}).data["is_overdue"] is False
-    assert RenewalCaseSerializer(health_case, context={"today": health_due + timedelta(days=16)}).data["is_overdue"] is True
+    assert (
+        RenewalCaseSerializer(life_case, context={"today": life_due + timedelta(days=30)}).data[
+            "is_overdue"
+        ]
+        is False
+    )
+    assert (
+        RenewalCaseSerializer(life_case, context={"today": life_due + timedelta(days=31)}).data[
+            "is_overdue"
+        ]
+        is True
+    )
+    assert (
+        RenewalCaseSerializer(health_case, context={"today": health_due + timedelta(days=15)}).data[
+            "is_overdue"
+        ]
+        is False
+    )
+    assert (
+        RenewalCaseSerializer(health_case, context={"today": health_due + timedelta(days=16)}).data[
+            "is_overdue"
+        ]
+        is True
+    )
 
 
 def test_reports_status_overdue_filter_follows_the_grace(policy_due, life, rm, as_user):

@@ -10,7 +10,7 @@ import type { KraReviewMonth, MyLead } from "../api/types";
 import { makeMe, server, signedInAs } from "../test/server";
 import { renderApp } from "../test/utils";
 
-const MINE: MyLead = { id: 7, ref: "L-000007", name: "Asha Verma", phone: "9876543210", email: "", city: "Jaipur",
+const MINE: MyLead = { insurance_type: null, insurance_type_details: "", id: 7, ref: "L-000007", name: "Asha Verma", phone: "9876543210", email: "", city: "Jaipur",
   product_interest: "", stage: "ASSIGNED", assigned_at: "2026-10-13T05:00:00Z", call_history: [], next_followup_at: null,
   closure_pending: null, last_closure_rejection: null };
 

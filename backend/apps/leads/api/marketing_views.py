@@ -155,12 +155,19 @@ class LeadInsuranceTypeChoicesView(GenericAPIView):
 
     @extend_schema(tags=["leads"], responses={200: dict})
     def get(self, request):
-        return Response([
-            {"id": row.id, "code": row.code, "label": row.label, "requires_details": row.requires_details}
-            for row in InsuranceOption.objects.filter(
-                kind=OptionKind.INSURANCE_TYPE, is_active=True
-            ).order_by("sort_order", "label", "id")
-        ])
+        return Response(
+            [
+                {
+                    "id": row.id,
+                    "code": row.code,
+                    "label": row.label,
+                    "requires_details": row.requires_details,
+                }
+                for row in InsuranceOption.objects.filter(
+                    kind=OptionKind.INSURANCE_TYPE, is_active=True
+                ).order_by("sort_order", "label", "id")
+            ]
+        )
 
 
 class LeadSourceChoicesView(GenericAPIView):

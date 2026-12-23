@@ -64,7 +64,9 @@ def rm_leads(user):
     employee = getattr(user, "employee", None)
     if employee is None:
         return Lead.objects.none()
-    return Lead.objects.filter(assigned_rm=employee, stage=LeadStage.ASSIGNED).select_related("insurance_type")
+    return Lead.objects.filter(assigned_rm=employee, stage=LeadStage.ASSIGNED).select_related(
+        "insurance_type"
+    )
 
 
 def rm_assigned_leads(user):
