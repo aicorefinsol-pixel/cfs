@@ -117,7 +117,7 @@ describe("KPI actuals: entered list (MIS)", () => {
 });
 
 describe("Duplicate mobile approval (D-18, Admin)", () => {
-  const DETAIL: LeadDetail = {
+  const DETAIL: LeadDetail = { insurance_type: null, insurance_type_details: "",
     id: 7, ref: "L-000007", name: "Asha Verma", phone: "+91 98765 43210", email: "", city: "Jaipur", product_interest: "",
     stage: "ASSIGNED", assigned_rm: 5, assigned_rm_name: "Ravi RM", rm_inactive_reason: null, version: 2,
     created_at: "2026-10-13T05:00:00Z", marketing_remarks: "", assigned_at: "2026-10-14T05:00:00Z", events: [], assignments: [],

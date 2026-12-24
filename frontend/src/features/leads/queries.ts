@@ -8,6 +8,7 @@ export const leadKeys = {
   list: (f: LeadFilters) => ["leads", "list", f] as const,
   detail: (id: number) => ["leads", "detail", id] as const,
   rms: ["leads", "assignable-rms"] as const,
+  insuranceTypes: ["leads", "insurance-types"] as const,
   mine: (page: number) => ["my-leads", "list", page] as const,
   mineDetail: (id: number) => ["my-leads", "detail", id] as const,
   followUps: ["my-leads", "follow-ups"] as const,
@@ -16,6 +17,7 @@ export const leadKeys = {
 
 export const useLeads = (filters: LeadFilters) => useQuery({ queryKey: leadKeys.list(filters), queryFn: () => leadsApi.list(filters) });
 export const useLead = (id: number) => useQuery({ queryKey: leadKeys.detail(id), queryFn: () => leadsApi.get(id), enabled: Number.isInteger(id) && id > 0 });
+export const useLeadInsuranceTypes = () => useQuery({ queryKey: leadKeys.insuranceTypes, queryFn: () => leadsApi.insuranceTypes(), staleTime: 60_000 });
 export const useAssignableRms = (enabled: boolean) => useQuery({ queryKey: leadKeys.rms, queryFn: leadsApi.assignableRms, enabled });
 export const useMyLeads = (page: number) => useQuery({ queryKey: leadKeys.mine(page), queryFn: () => myLeadsApi.list(page) });
 export const useMyLead = (id: number) => useQuery({ queryKey: leadKeys.mineDetail(id), queryFn: () => myLeadsApi.get(id), enabled: Number.isInteger(id) && id > 0 });

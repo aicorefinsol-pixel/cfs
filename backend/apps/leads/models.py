@@ -55,6 +55,14 @@ class Lead(models.Model):
     # Dec 2026: mandatory on every NEW lead created through the API; blank on older leads.
     organization_name = models.CharField(max_length=150, blank=True, default="")
     product_interest = models.CharField(max_length=100, blank=True, default="")
+    insurance_type = models.ForeignKey(
+        "insurance.InsuranceOption",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    insurance_type_details = models.CharField(max_length=200, blank=True, default="")
     marketing_remarks = models.TextField(blank=True, default="")
     stage = models.CharField(max_length=16, choices=LeadStage.choices, default=LeadStage.UNASSIGNED)
     assigned_rm = models.ForeignKey(

@@ -7,7 +7,7 @@ import type { LeadDetail, LeadRow, MyLead } from "../../api/types";
 import { server, signedInAs } from "../../test/server";
 import { renderApp } from "../../test/utils";
 
-const ROW: LeadRow = {
+const ROW: LeadRow = { insurance_type: null, insurance_type_details: "",
   id: 7, ref: "L-000007", name: "Asha Verma", phone: "+91 98765 43210", email: "", city: "Jaipur", product_interest: "",
   stage: "UNASSIGNED", assigned_rm: null, assigned_rm_name: null, rm_inactive_reason: null, version: 1,
   created_at: "2026-10-13T05:00:00Z", source: { code: "META_ADS", label: "Meta Ads", detail: "" },
@@ -123,7 +123,7 @@ describe("Leads (Marketing / Admin)", () => {
 });
 
 describe("My leads (Relationship Manager)", () => {
-  const MINE: MyLead = { id: 7, ref: "L-000007", name: "Asha Verma", phone: "9876543210", email: "", city: "Jaipur",
+  const MINE: MyLead = { insurance_type: null, insurance_type_details: "", id: 7, ref: "L-000007", name: "Asha Verma", phone: "9876543210", email: "", city: "Jaipur",
     product_interest: "", stage: "ASSIGNED", assigned_at: "2026-10-13T05:00:00Z", call_history: [], next_followup_at: null };
   it("lists only what /my-leads/ returns and cannot reach the marketing screens", async () => {
     server.use(signedInAs("Relationship Manager"), http.get("*/api/v1/my-leads/", () => HttpResponse.json(page([MINE]))),

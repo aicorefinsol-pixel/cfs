@@ -15,7 +15,7 @@ def can_see_source(user) -> bool:
 
 
 def marketing_leads(user):
-    qs = Lead.objects.select_related("assigned_rm", "assigned_rm__user").annotate(
+    qs = Lead.objects.select_related("assigned_rm", "assigned_rm__user", "insurance_type").annotate(
         closure_pending=Exists(
             LeadClosureRequest.objects.filter(lead=OuterRef("pk"), status=ClosureStatus.PENDING)
         )
@@ -64,7 +64,9 @@ def rm_leads(user):
     employee = getattr(user, "employee", None)
     if employee is None:
         return Lead.objects.none()
-    return Lead.objects.filter(assigned_rm=employee, stage=LeadStage.ASSIGNED)
+    return Lead.objects.filter(assigned_rm=employee, stage=LeadStage.ASSIGNED).select_related(
+        "insurance_type"
+    )
 
 
 def rm_assigned_leads(user):

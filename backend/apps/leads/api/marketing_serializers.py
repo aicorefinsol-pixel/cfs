@@ -9,6 +9,13 @@ def _rm_name(lead):
     return lead.assigned_rm.full_name if lead.assigned_rm_id else None
 
 
+class LeadInsuranceTypeSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    code = serializers.CharField()
+    label = serializers.CharField()
+    requires_details = serializers.BooleanField()
+
+
 class LeadListSerializer(serializers.Serializer):
     """Marketing/Admin row. `source` is present ONLY for holders of leads.view_lead_source."""
 
@@ -20,6 +27,8 @@ class LeadListSerializer(serializers.Serializer):
     email = serializers.CharField()
     city = serializers.CharField()
     product_interest = serializers.CharField()
+    insurance_type = LeadInsuranceTypeSerializer(read_only=True, allow_null=True)
+    insurance_type_details = serializers.CharField()
     stage = serializers.ChoiceField(choices=LeadStage.choices)
     assigned_rm = serializers.IntegerField(source="assigned_rm_id", allow_null=True)
     assigned_rm_name = serializers.SerializerMethodField()
@@ -111,6 +120,8 @@ class LeadCreateSerializer(serializers.Serializer):
     email = serializers.CharField(max_length=254, required=False, allow_blank=True)
     city = serializers.CharField(max_length=100, required=False, allow_blank=True)
     product_interest = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    insurance_type = serializers.IntegerField(min_value=1, allow_null=True, required=False)
+    insurance_type_details = serializers.CharField(max_length=200, required=False, allow_blank=True)
     marketing_remarks = serializers.CharField(required=False, allow_blank=True)
     source = serializers.CharField(max_length=16)  # validated against LeadSource in the service
     source_detail = serializers.CharField(max_length=200, required=False, allow_blank=True)
@@ -129,6 +140,8 @@ class LeadUpdateSerializer(serializers.Serializer):
     email = serializers.CharField(max_length=254, required=False, allow_blank=True)
     city = serializers.CharField(max_length=100, required=False, allow_blank=True)
     product_interest = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    insurance_type = serializers.IntegerField(min_value=1, allow_null=True, required=False)
+    insurance_type_details = serializers.CharField(max_length=200, required=False, allow_blank=True)
     marketing_remarks = serializers.CharField(required=False, allow_blank=True)
 
 
