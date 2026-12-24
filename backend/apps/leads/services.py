@@ -10,7 +10,6 @@ from django.utils import timezone
 
 from apps.audit import services as audit
 from apps.core.masking import mask_email, mask_mobile
-from apps.insurance.models import InsuranceOption, OptionKind
 from apps.org.models import Employee
 
 from . import actions, internal, perms
@@ -51,8 +50,6 @@ EDITABLE = (
     "email",
     "city",
     "product_interest",
-    "insurance_type",
-    "insurance_type_details",
     "marketing_remarks",
 )
 MIN_REASON = 5
@@ -121,8 +118,6 @@ def _raw_snapshot(lead):
         "email": lead.email,
         "city": lead.city,
         "product_interest": lead.product_interest,
-        "insurance_type": lead.insurance_type_id,
-        "insurance_type_details": lead.insurance_type_details,
         "marketing_remarks": lead.marketing_remarks,
         "stage": lead.stage,
         "assigned_rm": lead.assigned_rm_id,
@@ -141,37 +136,6 @@ def _masked(key, value):
 
 def _snapshot(lead):
     return dict(_masked(k, v) for k, v in _raw_snapshot(lead).items())
-
-
-def _insurance_type_fields(type_id, details="", *, allow_inactive_id=None):
-    """Validate an optional lead insurance type against the managed Insurance options."""
-    details = (details or "").strip()
-    if type_id in (None, ""):
-        if details:
-            raise FieldValidationError(
-                fields={
-                    "insurance_type_details": [
-                        "Choose an insurance type before entering custom details."
-                    ]
-                }
-            )
-        return None, ""
-    try:
-        option_id = int(type_id)
-    except (TypeError, ValueError):
-        raise FieldValidationError(
-            fields={"insurance_type": ["Choose a valid insurance type."]}
-        ) from None
-    option = InsuranceOption.objects.filter(pk=option_id, kind=OptionKind.INSURANCE_TYPE).first()
-    if option is None or (not option.is_active and option.pk != allow_inactive_id):
-        raise FieldValidationError(fields={"insurance_type": ["Choose an active insurance type."]})
-    if len(details) > 200:
-        raise FieldValidationError(fields={"insurance_type_details": ["At most 200 characters."]})
-    if option.requires_details and not details:
-        raise FieldValidationError(
-            fields={"insurance_type_details": ["Enter the custom insurance type."]}
-        )
-    return option.pk, details if option.requires_details else ""
 
 
 def _check_email(val):
@@ -199,9 +163,6 @@ def create_lead(*, actor, data: dict, override_reason: str | None = None) -> Lea
     # (API, CSV import, HR IAP rotation, any internal caller). Historical leads are never touched.
     organization = _clean_text(data, "organization_name", 150, required=True)
     product = _clean_text(data, "product_interest", 100)
-    insurance_type_id, insurance_type_details = _insurance_type_fields(
-        data.get("insurance_type"), data.get("insurance_type_details", "")
-    )
     remarks = (data.get("marketing_remarks") or "").strip()
     source = data.get("source")
     if source not in [s.value for s in PUBLIC_LEAD_SOURCES]:  # never the internal-entry value
@@ -233,8 +194,6 @@ def create_lead(*, actor, data: dict, override_reason: str | None = None) -> Lea
             "city": city,
             "organization_name": organization,
             "product_interest": product,
-            "insurance_type_id": insurance_type_id,
-            "insurance_type_details": insurance_type_details,
             "marketing_remarks": remarks,
             "received_at": received_at,
         },
@@ -336,18 +295,6 @@ def update_lead_details(
         lead.city = _clean_text(data, "city", 100)
     if "product_interest" in data:
         lead.product_interest = _clean_text(data, "product_interest", 100)
-    if "insurance_type" in data or "insurance_type_details" in data:
-        raw_type = data.get("insurance_type", lead.insurance_type_id)
-        type_changed = "insurance_type" in data and raw_type != lead.insurance_type_id
-        raw_details = data.get(
-            "insurance_type_details",
-            "" if type_changed or raw_type is None else lead.insurance_type_details,
-        )
-        type_id, details = _insurance_type_fields(
-            raw_type, raw_details, allow_inactive_id=lead.insurance_type_id
-        )
-        lead.insurance_type_id = type_id
-        lead.insurance_type_details = details
     if "marketing_remarks" in data:
         lead.marketing_remarks = (data.get("marketing_remarks") or "").strip()
     override = None
