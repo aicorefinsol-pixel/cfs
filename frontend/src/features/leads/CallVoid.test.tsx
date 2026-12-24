@@ -14,7 +14,7 @@ const call = (id: number, minute: number, by = "You", extra: Partial<LeadCallHis
   outcome: "NO_ANSWER", outcome_label: "No answer", notes: "", next_followup_at: null, logged_by: by,
   voided: false, duplicate_of: null, void_reason: "", voided_at: null, ...extra,
 });
-const LEAD = (history: LeadCallHistory[]): MyLead => ({ insurance_type: null, insurance_type_details: "", id: 7, ref: "L-000007", name: "Asha Verma", phone: "9876543210", email: "",
+const LEAD = (history: LeadCallHistory[]): MyLead => ({ id: 7, ref: "L-000007", name: "Asha Verma", phone: "9876543210", email: "",
   city: "Jaipur", product_interest: "", stage: "ASSIGNED", assigned_at: "2026-11-03T04:00:00Z", call_history: history, next_followup_at: null });
 
 describe("Duplicate call correction (item I)", () => {
