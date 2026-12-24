@@ -11,7 +11,7 @@ const CALL: LeadCallHistory = {
   id: 1, called_at: "2026-10-15T04:30:00Z", logged_at: "2026-10-15T04:31:00Z", outcome: "CONNECTED_INTERESTED",
   outcome_label: "Connected - interested", notes: "Wants SIP details", next_followup_at: "2026-10-16T05:00:00Z", logged_by: "Ravi RM",
 };
-const MINE: MyLead = { insurance_type: null, insurance_type_details: "", id: 7, ref: "L-000007", name: "Asha Verma", phone: "9876543210", email: "", city: "Jaipur",
+const MINE: MyLead = { id: 7, ref: "L-000007", name: "Asha Verma", phone: "9876543210", email: "", city: "Jaipur",
   product_interest: "", stage: "ASSIGNED", assigned_at: "2026-10-13T05:00:00Z", call_history: [], next_followup_at: null };
 const item = (id: number, name: string, at: string) => ({ lead_id: id, ref: `L-00000${id}`, name, phone: "9000000000", city: "", call_id: id,
   next_followup_at: at, last_outcome: "BUSY_CALL_BACK" as const, last_outcome_label: "Busy / call back" });
@@ -131,8 +131,7 @@ describe("RM follow-up queue", () => {
 });
 
 describe("Marketing / Admin call history", () => {
-  const DETAIL: LeadDetail = { insurance_type: null, insurance_type_details: "",
-    id: 7, ref: "L-000007", name: "Asha Verma", phone: "9876543210", email: "", city: "Jaipur", product_interest: "", stage: "ASSIGNED",
+  const DETAIL: LeadDetail = { id: 7, ref: "L-000007", name: "Asha Verma", phone: "9876543210", email: "", city: "Jaipur", product_interest: "", stage: "ASSIGNED",
     assigned_rm: 5, assigned_rm_name: "Ravi RM", rm_inactive_reason: null, version: 2, created_at: "2026-10-13T05:00:00Z",
     marketing_remarks: "", assigned_at: "2026-10-13T05:00:00Z", events: [], assignments: [], call_history: [CALL], next_followup_at: CALL.next_followup_at,
   };

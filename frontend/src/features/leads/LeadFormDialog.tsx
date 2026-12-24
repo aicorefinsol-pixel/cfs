@@ -1,13 +1,13 @@
-import { Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField, Typography } from "@mui/material";
+import { Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField } from "@mui/material";
 import { useState } from "react";
 
 import { ApiError } from "../../api/apiClient";
-import { LEAD_SOURCES, PERM, type InsuranceOption, type LeadDetail, type SelectableLeadSourceCode } from "../../api/types";
+import { LEAD_SOURCES, PERM, type LeadDetail, type SelectableLeadSourceCode } from "../../api/types";
 import { ApiErrorAlert } from "../../components/ApiErrorAlert";
 import { useAuth } from "../../app/AuthProvider";
 import { DuplicateWarning, duplicatesFrom } from "./duplicates";
 import { LEAD_SOURCE_LABEL } from "./labels";
-import { useCreateLead, useUpdateLead, useLeadInsuranceTypes } from "./queries";
+import { useCreateLead, useUpdateLead } from "./queries";
 
 const fieldError = (e: unknown, name: string) => (e instanceof ApiError ? e.fields?.[name]?.join(" ") : undefined);
 
@@ -15,21 +15,19 @@ const fieldError = (e: unknown, name: string) => (e instanceof ApiError ? e.fiel
 export function LeadFormDialog({ lead, onClose, onSaved }: { lead?: LeadDetail; onClose: () => void; onSaved: (l: LeadDetail) => void }) {
   const { hasPerm } = useAuth();
   const create = useCreateLead();
-  const insuranceTypes = useLeadInsuranceTypes();
   const update = useUpdateLead(lead?.id ?? 0);
   const mut = lead ? update : create;
   const [v, setV] = useState({
     name: lead?.name ?? "", organization_name: lead?.organization_name ?? "", phone: lead?.phone ?? "", email: lead?.email ?? "", city: lead?.city ?? "",
-    product_interest: lead?.product_interest ?? "", insurance_type: lead?.insurance_type ? String(lead.insurance_type.id) : "", insurance_type_details: lead?.insurance_type_details ?? "", marketing_remarks: lead?.marketing_remarks ?? "",
+    product_interest: lead?.product_interest ?? "", marketing_remarks: lead?.marketing_remarks ?? "",
     source: "" as SelectableLeadSourceCode | "", source_detail: "", reason: "", override_reason: "",
   });
   const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement>) => setV({ ...v, [k]: e.target.value });
-  const selectedType = (insuranceTypes.data ?? []).find((o) => String(o.id) === v.insurance_type);
   const dups = duplicatesFrom(mut.error);
   const canOverride = hasPerm(PERM.overrideDuplicate);
 
   const submit = () => {
-    const base = { name: v.name, organization_name: v.organization_name, phone: v.phone, email: v.email, city: v.city, product_interest: v.product_interest, insurance_type: v.insurance_type ? Number(v.insurance_type) : null, insurance_type_details: v.insurance_type_details, marketing_remarks: v.marketing_remarks };
+    const base = { name: v.name, organization_name: v.organization_name, phone: v.phone, email: v.email, city: v.city, product_interest: v.product_interest, marketing_remarks: v.marketing_remarks };
     const override = v.override_reason.trim() ? { override_reason: v.override_reason } : {};
     if (lead) update.mutate({ ...base, ...override, version: lead.version, reason: v.reason }, { onSuccess: onSaved });
     else create.mutate({ ...base, ...override, source: v.source as SelectableLeadSourceCode, source_detail: v.source_detail }, { onSuccess: onSaved });
@@ -48,15 +46,6 @@ export function LeadFormDialog({ lead, onClose, onSaved }: { lead?: LeadDetail; 
           {text("email", "Email")}
           {text("city", "City")}
           {text("product_interest", "Product interest")}
-          <TextField select size="small" label="Insurance type" value={v.insurance_type} onChange={set("insurance_type")}
-            disabled={insuranceTypes.isLoading} error={!!fieldError(mut.error, "insurance_type")}
-            helperText={fieldError(mut.error, "insurance_type") ?? "Optional. Choose when this lead is for insurance."}>
-            <MenuItem value="">Not specified</MenuItem>
-            {(insuranceTypes.data ?? []).map((o: InsuranceOption) => <MenuItem key={o.id} value={String(o.id)}>{o.label}</MenuItem>)}
-          </TextField>
-          {(selectedType?.requires_details || v.insurance_type_details) && text("insurance_type_details", "Custom insurance type", { required: !!selectedType?.requires_details })}
-          {insuranceTypes.isError && <ApiErrorAlert error={insuranceTypes.error} />}
-          {!insuranceTypes.isLoading && !insuranceTypes.isError && !(insuranceTypes.data ?? []).length && <Typography variant="caption" color="warning.main">No active insurance types configured. Ask an Admin to review Insurance options.</Typography>}
           {text("marketing_remarks", "Marketing remarks", { multiline: true, minRows: 2 })}
           {!lead && (
             <>
