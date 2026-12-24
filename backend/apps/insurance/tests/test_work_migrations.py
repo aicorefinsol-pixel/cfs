@@ -21,7 +21,7 @@ LEAVES = {
     "clients": "0011_portfolio_review_summary",
     "crm": "0010_appointment_not_held_reschedule_chain",
     "insurance": "0019_insurance_type_set_health_general_life_other",
-    "leads": "0011_lead_insurance_type",
+    "leads": "0012_remove_lead_insurance_type",
     "notifications": "0013_restore_insurance_work_kinds",
 }
 # The PR #10 migrations those leaves build on: each is still in the history of its app's leaf.
