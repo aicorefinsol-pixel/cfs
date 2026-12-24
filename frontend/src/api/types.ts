@@ -833,8 +833,6 @@ export interface LeadRow {
   email: string;
   city: string;
   product_interest: string;
-  insurance_type: InsuranceOption | null;
-  insurance_type_details: string;
   stage: LeadStage;
   assigned_rm: number | null;
   assigned_rm_name: string | null;
@@ -975,8 +973,6 @@ export interface MyLead {
   email: string;
   city: string;
   product_interest: string;
-  insurance_type: InsuranceOption | null;
-  insurance_type_details: string;
   stage: LeadStage;
   assigned_at: string | null;
   call_history: LeadCallHistory[];
@@ -991,8 +987,6 @@ export interface LeadCreateInput {
   email?: string;
   city?: string;
   product_interest?: string;
-  insurance_type?: number | null;
-  insurance_type_details?: string;
   marketing_remarks?: string;
   source: SelectableLeadSourceCode;
   source_detail?: string;
@@ -1009,8 +1003,6 @@ export interface LeadUpdateInput {
   email?: string;
   city?: string;
   product_interest?: string;
-  insurance_type?: number | null;
-  insurance_type_details?: string;
   marketing_remarks?: string;
 }
 
