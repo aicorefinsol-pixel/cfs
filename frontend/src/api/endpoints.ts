@@ -1,5 +1,4 @@
 import { api, apiUpload } from "./apiClient";
-import type { InsuranceOption } from "./types";
 import type { CalendarChange, CalendarMonth, PipelineDetail, PipelineList, PipelineMeeting, PipelineScoring, PipelineProduct, PipelineProposal, SourceAnalytics, SourceJourney } from "./types";
 import type { DailyAccess, DailyProgressView, DailyRemarkInput, DailyRemarkSaved, DailyTeamView } from "./types";
 import type { LoginHistoryEntry } from "./types";
@@ -343,7 +342,6 @@ export const leadsApi = {
   sources: () =>
     api<LeadSourceInfo[]>("/leads/sources/"),
 
-  insuranceTypes: () => api<InsuranceOption[]>("/leads/insurance-types/"),
 
   importPreview: (file: File) => {
     const form = new FormData(); form.append("file", file);
