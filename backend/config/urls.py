@@ -17,6 +17,7 @@ api_v1 = [
     path("", include("apps.leads.api.urls")),
     path("", include("apps.clients.api.urls")),
     path("", include("apps.crm.api.urls")),
+    path("", include("apps.employee_activity.api.urls")),  # Admin-only, read-only, no models
     path("", include("apps.incentives.api.urls")),
     path("", include("apps.action_center.api.urls")),  # N6: 404 unless ACTION_CENTER_ENABLED
     path("", include("apps.verification.api.urls")),  # P2: Admin verification rules

@@ -13,6 +13,7 @@ import { DateTimeText, formatBusinessDate } from "../../components/DateTimeText"
 import { ResultChip, ScheduledCell } from "../tasks/DailyActivities";
 import { PRIORITY_LABEL, STATUS_LABEL } from "../tasks/labels";
 import { SLA_LABEL, SlaStateChip } from "../tasks/SlaBadge";
+import { EmployeeActivitySection } from "./employeeActivity/EmployeeActivitySection";
 
 type Mode = "today" | "yesterday" | "custom";
 
@@ -92,6 +93,7 @@ export function OperationsMonitorPage() {
           total={rows.length} page={0} onPageChange={() => undefined} emptyMessage="No active employees match these filters." />
       )}
       {selected && data && <EmployeeDetail employee={selected} date={data.date} team={team} onClose={() => setSelected(null)} />}
+      {!team && data && <EmployeeActivitySection date={data.date} department={department} employee={employee} />}
     </Stack>
   );
 }
