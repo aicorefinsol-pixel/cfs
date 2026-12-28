@@ -5,6 +5,7 @@ import { LoginHistoryPage } from "../features/audit/LoginHistoryPage";
 import { CalendarPage } from "../features/calendar/CalendarPage";
 import { CommandCenterPage } from "../features/commandcenter/CommandCenterPage";
 import { OperationsMonitorPage } from "../features/operations/OperationsMonitorPage";
+import { EmployeeActivityPage } from "../features/operations/employeeActivity/EmployeeActivityPage";
 import { MyOverdueCasesPage } from "../features/overdue/MyOverdueCasesPage";
 import { OverdueCaseDetailPage } from "../features/overdue/OverdueCaseDetailPage";
 import { OverdueReviewQueuePage } from "../features/overdue/OverdueReviewQueuePage";
@@ -204,6 +205,7 @@ export function AppRoutes() {
         <Route path="schedules" element={<ProtectedRoute anyPerms={RESPONSIBILITY_PERMS}><SchedulesPage /></ProtectedRoute>} />
         <Route path="admin/command-center" element={<ProtectedRoute perm={PERM.manageAllTasks}><CommandCenterPage /></ProtectedRoute>} />
         <Route path="admin/operations" element={<ProtectedRoute anyPerms={[PERM.manageAllTasks, PERM.manageTeamTasks]}><OperationsMonitorPage /></ProtectedRoute>} />
+        <Route path="admin/operations/activity/:id" element={<ProtectedRoute anyPerms={[PERM.manageAllTasks]}><EmployeeActivityPage /></ProtectedRoute>} />
         <Route path="admin/calendar" element={<ProtectedRoute anyRoles={["HR", "Admin", "Boss"]}><CalendarPage /></ProtectedRoute>} />
         <Route path="admin/option-lists" element={<ProtectedRoute anyPerms={[PERM.manageClientOptions, PERM.manageCrmOptions]}><OptionListsPage /></ProtectedRoute>} />
         {/* Daily KRA progress: the screens need only a sign-in; the API answers who may read what (403 / 404 shown as a message). */}

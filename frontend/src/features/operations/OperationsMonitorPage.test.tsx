@@ -15,6 +15,7 @@ const counts = (total: number, completed: number, pending: number, overdue: numb
 function monitoringHandlers(seen: URL[]) {
   return [
     signedInAs("Admin"),
+    http.get("*/api/v1/operations/employee-activity/all/", () => HttpResponse.json({ date_from: "2026-10-05", date_to: "2026-10-05", server_time: "2026-10-05T08:00:00Z", timezone: "Asia/Kolkata", employees: [] })),
     http.get("*/api/v1/operations/daily-summary/", ({ request }) => {
       const url = new URL(request.url);
       seen.push(url);

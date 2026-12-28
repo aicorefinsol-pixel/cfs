@@ -1,5 +1,6 @@
 from django.urls import path
 
+from . import activity_views as av
 from . import intake_views as iv
 from . import pipeline_views as pv
 from . import schedule_views as sv
@@ -193,4 +194,50 @@ urlpatterns = [
     path("crm/dashboard/me/", v.MyDashboardView.as_view(), name="crm-my-dashboard"),
     path("crm/dashboard/me/day/", v.MyDayDashboardView.as_view(), name="crm-my-day-dashboard"),
     path("crm/dashboard/rms/", v.RmOverviewView.as_view(), name="crm-rm-overview"),
+    # Existing RM-only Employee Activity views (shared helpers are also used by all departments).
+    path(
+        "operations/employee-activity/",
+        av.EmployeeActivityOverviewView.as_view(),
+        name="employee-activity",
+    ),
+    path(
+        "operations/employee-activity/<int:pk>/",
+        av.EmployeeActivityDetailView.as_view(),
+        name="employee-activity-detail",
+    ),
+    path(
+        "operations/employee-activity/<int:pk>/calls/",
+        av.EmployeeActivityCallsView.as_view(),
+        name="employee-activity-calls",
+    ),
+    path(
+        "operations/employee-activity/<int:pk>/meetings/",
+        av.EmployeeActivityMeetingsView.as_view(),
+        name="employee-activity-meetings",
+    ),
+    path(
+        "operations/employee-activity/<int:pk>/follow-ups/",
+        av.EmployeeActivityFollowUpsView.as_view(),
+        name="employee-activity-follow-ups",
+    ),
+    path(
+        "operations/employee-activity/<int:pk>/pipeline/",
+        av.EmployeeActivityPipelineView.as_view(),
+        name="employee-activity-pipeline",
+    ),
+    path(
+        "operations/employee-activity/<int:pk>/clients/",
+        av.EmployeeActivityClientsView.as_view(),
+        name="employee-activity-clients",
+    ),
+    path(
+        "operations/employee-activity/<int:pk>/reviews/",
+        av.EmployeeActivityReviewsView.as_view(),
+        name="employee-activity-reviews",
+    ),
+    path(
+        "operations/employee-activity/<int:pk>/export/excel/",
+        av.EmployeeActivityExportView.as_view(),
+        name="employee-activity-export",
+    ),
 ]

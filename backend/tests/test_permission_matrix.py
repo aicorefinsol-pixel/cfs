@@ -98,6 +98,8 @@ ENDPOINTS = [
     ("get", "/api/v1/operations/daily-summary/", "admin"),
     ("get", "/api/v1/operations/employees/{emp}/daily-activities/", "admin"),
     ("get", "/api/v1/operations/employees/{emp}/assigned-tasks/", "admin"),
+    ("get", "/api/v1/operations/employee-activity/", "admin"),
+    ("get", "/api/v1/operations/employee-activity/all/", "admin"),
     # Phase 5.2: duration rules and the priority -> SLA rule mapping (configuration)
     ("post", "/api/v1/sla-rules/", "admin"),
     ("get", "/api/v1/sla-priority-rules/", "logged_in"),
