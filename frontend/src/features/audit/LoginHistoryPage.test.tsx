@@ -51,8 +51,9 @@ describe("Login history page (Dec 2026)", () => {
 
   it("is reachable from the menu for an Admin", async () => {
     server.use(signedInAs("Admin"));
-    renderApp("/");
-    const nav = await screen.findByRole("navigation", { name: "Main" });
+    // 25 Dec 2026: the Admin Panel lists it as a tab under Settings
+    renderApp("/settings");
+    const nav = await screen.findByRole("navigation", { name: "Settings tabs" });
     expect(await within(nav).findByRole("link", { name: "Login history" })).toHaveAttribute("href", "/admin/login-history");
   });
 });

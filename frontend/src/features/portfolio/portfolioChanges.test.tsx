@@ -436,7 +436,10 @@ describe("Portfolio review proposal (Admin)", () => {
     expect(table.getByText("Review pending")).toBeInTheDocument();
     expect(table.getByText("Escalation open")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Accept All|Reject All/ })).toBeNull();
-    expect(screen.getByRole("main").textContent).not.toMatch(/overdue/i);
+    // the review page itself never says "overdue" (the Admin Panel's tab bar above it lists "Overdue review queue", so it is left out)
+    const page = screen.getByRole("main").cloneNode(true) as HTMLElement;
+    page.querySelectorAll("nav").forEach((n) => n.remove());
+    expect(page.textContent).not.toMatch(/overdue/i);
   });
 });
 

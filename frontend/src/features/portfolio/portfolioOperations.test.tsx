@@ -369,8 +369,8 @@ describe("Navigation", () => {
   it("shows nothing new while the access endpoint answers 404", async () => {
     server.use(signedInAs("Admin"));
     serveOps("off");
-    renderApp("/");
-    const n = await nav();
+    renderApp("/settings"); // 25 Dec 2026: the Admin's extra screens are Settings tabs
+    const n = within(await screen.findByRole("navigation", { name: "Settings tabs" }));
     await screen.findByRole("link", { name: "Users" });
     expect(n.queryByRole("link", { name: /Portfolio changes|Independent reviews|Portfolio escalations/ })).toBeNull();
   });
@@ -388,8 +388,8 @@ describe("Navigation", () => {
   it("shows Escalations only to people who can handle them", async () => {
     server.use(signedInAs("Admin"));
     serveOps(access({ can_handle_escalations: true }));
-    renderApp("/");
-    const n = await nav();
+    renderApp("/settings"); // 25 Dec 2026: an Admin finds the entry as a Settings tab
+    const n = within(await screen.findByRole("navigation", { name: "Settings tabs" }));
     expect(await n.findByRole("link", { name: "Portfolio escalations" })).toHaveAttribute("href", "/portfolio-escalations");
     expect(n.queryByRole("link", { name: "Portfolio changes" })).toBeNull();
   });

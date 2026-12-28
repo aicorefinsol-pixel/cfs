@@ -156,11 +156,14 @@ const EXPECTED: Record<RoleName, string[]> = {
 describe("Portfolio reviews are Admin-only", () => {
   it("shows the Admin the queue but never a Boss, even one who also holds Admin", async () => {
     server.use(signedInAsRoles("Admin", "Boss"));
-    renderApp("/");
-    const nav = await screen.findByRole("navigation", { name: "Main" });
-    const labels = within(nav).getAllByRole("link").map((link) => link.textContent);
-    expect(labels).toContain("Command center"); // the Admin items are still there
-    expect(labels).not.toContain("Portfolio reviews");
+    // 25 Dec 2026: in the Admin Panel the queue is an Approvals tab and "Command center" a Settings tab
+    const approvals = renderApp("/approvals");
+    const tabs = await screen.findByRole("navigation", { name: "Approvals tabs" });
+    expect(within(tabs).getAllByRole("link").map((l) => l.textContent)).not.toContain("Portfolio reviews");
+    approvals.unmount();
+    renderApp("/settings");
+    const settings = await screen.findByRole("navigation", { name: "Settings tabs" });
+    expect(within(settings).getAllByRole("link").map((l) => l.textContent)).toContain("Command center"); // the Admin items are still there
   });
 
   it("sends a Boss who opens the queue address to the not-allowed page", async () => {
@@ -179,10 +182,25 @@ describe("Navigation per role (F3)", () => {
       renderApp("/");
       const nav = await screen.findByRole("navigation", { name: "Main" });
       const labels = within(nav).getAllByRole("link").map((link) => link.textContent);
+      if (role === "Admin") {
+        // 25 Dec 2026: an Admin has the six-menu Admin Panel. The screens the flat menu used to list (`items`, plus
+        // "CFS Pipeline") must all still be reachable as tabs inside those menus: nothing was dropped or added.
+        expect(labels).toEqual(["Home", "Approvals", "Sales", "Clients", "Team", "Settings"]);
+        const reachable = new Set<string>(["Home", "Clients"]); // single-screen menus have no tab row
+        for (const path of ["/approvals", "/sales", "/team", "/settings"]) {
+          const view = renderApp(path);
+          const tabs = await screen.findByRole("navigation", { name: /tabs$/ });
+          within(tabs).getAllByRole("link").forEach((l) => reachable.add(l.textContent ?? ""));
+          view.unmount();
+        }
+        reachable.delete("Pending Not Interested requests"); // the one tab that has no entry in the old flat menu
+        expect([...reachable].sort()).toEqual([...items, "CFS Pipeline"].sort());
+        return;
+      }
       // 8 Dec 2026 (one Business Leads tab): every signed-in employee gets exactly one lead entry. Sent, Received, All,
       // reports and targets are tabs inside it; there is no separate sourcing, lead-reports or prospects menu.
       // Dec 2026: an RM (leads.work_own_leads) gets the RM Workspace instead of a separate Business leads entry.
-      expect(labels).toEqual(role === "Relationship Manager" ? items : [...items, role === "Admin" ? "CFS Pipeline" : "Leads"]);
+      expect(labels).toEqual(role === "Relationship Manager" ? items : [...items, "Leads"]);
       if (HELD_WITH_EMPLOYEE.includes(role)) expect(labels).not.toContain("Schedules");
     });
   }
@@ -217,10 +235,15 @@ describe("Daily progress navigation", () => {
 
   it("gives a Boss or Admin without an employee record the team page only", async () => {
     server.use(signedInAsRoles("Admin", "Boss"), access({ self: false, employee_id: null, team: true }));
-    renderApp("/");
-    await screen.findByRole("link", { name: "Team daily progress" });
-    const labels = await labelsOf();
-    expect(labels).not.toContain("Daily progress");
+    // 25 Dec 2026: "Team daily progress" is a Team tab; the own-day "Daily progress" entry is not offered (it would be under Settings)
+    const team = renderApp("/team");
+    const teamTabs = await screen.findByRole("navigation", { name: "Team tabs" });
+    await within(teamTabs).findByRole("link", { name: "Team daily progress" });
+    team.unmount();
+    renderApp("/settings");
+    const settingsTabs = await screen.findByRole("navigation", { name: "Settings tabs" });
+    await within(settingsTabs).findAllByRole("link");
+    expect(within(settingsTabs).queryByRole("link", { name: "Daily progress" })).toBeNull();
   });
 
   it("adds nothing when the server says there is nothing to open, or fails", async () => {
