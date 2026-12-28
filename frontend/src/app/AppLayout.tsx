@@ -14,71 +14,23 @@ import {
   useMediaQuery,
 } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link as RouterLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 
 import { NotificationBell } from "../features/notifications/NotificationBell";
 import { OverdueRealtimeRefresh } from "../features/overdue/realtimeRefresh";
 import { RedemptionRealtimeRefresh } from "../features/redemptions/realtimeRefresh";
-import { useDailyAccess } from "../features/dailyProgress/api";
-import { useRequestAccess } from "../features/leave/requestApi";
-import { usePortfolioAccess } from "../features/portfolio/changesQueries";
-import { useProductAccess } from "../features/portfolio/queries";
-import { useRedemptionAccess } from "../features/redemptions/queries";
+import { AdminScreenBoundary, AdminSidebarNav, AdminTabBar, ADMIN_TAGLINE, ADMIN_UI } from "./AdminShell";
+import { buildAdminSections, isAdminPanelUser, type AdminSection } from "./adminNavigation";
 import { useAuth } from "./AuthProvider";
-import { activeNavPath, hidesAdminOnlyTabs, visibleNavItems } from "./navigation";
+import { activeNavPath, type NavItem } from "./navigation";
 import { tokens } from "./theme";
+import { useNavItems } from "./useNavItems";
 
 const DRAWER_WIDTH = 232;
 
-function NavList({ onNavigate }: { onNavigate?: () => void }) {
-  const { hasPerm, user } = useAuth();
+function NavList({ items, onNavigate }: { items: NavItem[]; onNavigate?: () => void }) {
   const { pathname } = useLocation();
-  // Redemptions (Package 7): shown only when the server says this person can raise or handle them
-  // (a 404 means the module is off, so there is no entry).
-  const redemptions = useRedemptionAccess();
-  // Leave requests (phase 4): the server's access answer decides, never a role name (404 = module off).
-  const leaveRequests = useRequestAccess();
-  // Portfolio Product Master (Nov 2026): the server's access answer decides, never /me's permission
-  // list - a Boss inherits the Admin permissions but the server answers can_manage = false (404 =
-  // the baseline flag is off).
-  // Only an Admin or a Boss can ever be told yes or no here, so nobody else makes the request
-  // (KYC verifiers, RMs and ordinary employees send no Portfolio request at all). The role is a
-  // query optimisation only: the server's answer is the whole decision, and a Boss gets "no".
-  const roles = user?.roles ?? [];
-  const productAccess = useProductAccess(roles.includes("Admin") || roles.includes("Boss"));
-  // Portfolio Package 3: the access answer decides every new entry (404 = feature off: nothing is added).
-  const portfolioChanges = usePortfolioAccess();
-  const items = visibleNavItems(hasPerm, {
-    roles,
-    insuranceAccess: user?.insurance_access === true,
-    departmentCode: user?.department?.code,
-  });
-  // Daily KRA progress: the server's access answer decides (own day: anyone with an employee record;
-  // team: HR / Admin / Boss readers). A failed answer adds nothing.
-  const dailyAccess = useDailyAccess().data;
-  if (dailyAccess?.self) items.push({ label: "Daily progress", to: "/daily-progress" });
-  if (dailyAccess?.team) items.push({ label: "Team daily progress", to: "/daily-progress/team" });
-  const lr = leaveRequests.data;
-  if (lr?.can_submit) items.push({ label: "My leave", to: "/leave/my-leave" });
-  if (lr && (lr.can_review || lr.can_view_all || lr.can_view_escalations || lr.can_configure_reminders || lr.can_revoke)) {
-    items.push({ label: "Leave review", to: "/leave/review" });
-  }
-  // Dec 2026: hidden from the Admin menu only (the page, its route and its APIs stay; see HIDE_ADMIN_ONLY_TABS).
-  if (productAccess.data?.can_manage === true && !hidesAdminOnlyTabs(roles)) {
-    items.push({ label: "Portfolio products", to: "/admin/portfolio-products" });
-  }
-  const pc = portfolioChanges.data;
-  if (pc?.enabled && (pc.can_execute || pc.can_independent_review)) {
-    items.push({ label: "Portfolio changes", to: "/portfolio-changes" });
-    items.push({ label: "Independent reviews", to: "/portfolio-independent-reviews" });
-  }
-  if (pc?.enabled && pc.can_handle_escalations) items.push({ label: "Portfolio escalations", to: "/portfolio-escalations" });
-  if (pc?.enabled && pc.can_decide_cancellations) items.push({ label: "Cancellation requests", to: "/portfolio-cancellations" });
-  if (redemptions.data && (redemptions.data.can_view)) {
-    items.push({ label: "Redemptions", to: "/redemptions" });
-    items.push({ label: "Portfolio updates", to: "/portfolio-updates" });
-  }
   // Exactly one item is current: the most specific match (see activeNavPath).
   const current = activeNavPath(pathname, items);
 
@@ -119,10 +71,16 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 function DrawerContent({
+  items,
+  adminSections,
   onNavigate,
 }: {
+  items: NavItem[];
+  /** Set for an Admin: the six-menu layout replaces the flat list (CFS One branding). */
+  adminSections: AdminSection[] | null;
   onNavigate?: () => void;
 }) {
+  const { pathname } = useLocation();
   return (
     <Box
       sx={{
@@ -140,7 +98,7 @@ function DrawerContent({
           component="p"
           sx={{ fontWeight: 600, fontSize: "1.0625rem" }}
         >
-          CFS Operations
+          {adminSections ? "CFS One" : "CFS Operations"}
         </Typography>
 
         <Typography
@@ -150,7 +108,7 @@ function DrawerContent({
             color: "rgba(255,255,255,0.7)",
           }}
         >
-          Core Financial Services
+          {adminSections ? ADMIN_TAGLINE : "Core Financial Services"}
         </Typography>
       </Box>
 
@@ -162,7 +120,7 @@ function DrawerContent({
       />
 
       <Box sx={{ flex: 1, bgcolor: tokens.inkDeep }}>
-        <NavList onNavigate={onNavigate} />
+        {adminSections ? <AdminSidebarNav sections={adminSections} pathname={pathname} onNavigate={onNavigate} /> : <NavList items={items} onNavigate={onNavigate} />}
       </Box>
     </Box>
   );
@@ -172,8 +130,13 @@ export function AppLayout() {
   const theme = useTheme();
   const isDesktop = useMediaQuery(theme.breakpoints.up("md"));
   const [open, setOpen] = useState(false);
-  const { user, logout } = useAuth();
+  const { user, logout, hasPerm } = useAuth();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  // One computation of the person's entries feeds both layouts (the access requests behind it are shared by query key).
+  const items = useNavItems();
+  const adminPanel = isAdminPanelUser(user?.roles ?? []);
+  const adminSections = useMemo(() => (adminPanel ? buildAdminSections(items, hasPerm) : null), [adminPanel, items, hasPerm]);
 
   async function handleSignOut() {
     await logout();
@@ -205,7 +168,7 @@ export function AppLayout() {
           },
         }}
       >
-        <DrawerContent onNavigate={() => setOpen(false)} />
+        <DrawerContent items={items} adminSections={adminSections} onNavigate={() => setOpen(false)} />
       </Drawer>
 
       <Box sx={{ flexGrow: 1, minWidth: 0 }}>
@@ -244,9 +207,16 @@ export function AppLayout() {
 
         <Box
           component="main"
-          sx={{ p: { xs: 2, md: 4 }, maxWidth: 1200 }}
+          sx={adminSections
+            ? { p: { xs: 2, md: 4 }, maxWidth: 1440, minHeight: "calc(100vh - 64px)", bgcolor: ADMIN_UI.canvas }
+            : { p: { xs: 2, md: 4 }, maxWidth: 1200 }}
         >
-          <Outlet />
+          {adminSections ? (
+            <>
+              <AdminTabBar sections={adminSections} pathname={pathname} />
+              <AdminScreenBoundary resetKey={pathname}><Outlet /></AdminScreenBoundary>
+            </>
+          ) : <Outlet />}
         </Box>
       </Box>
     </Box>

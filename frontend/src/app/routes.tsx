@@ -4,8 +4,8 @@ import { AuditLogPage } from "../features/audit/AuditLogPage";
 import { LoginHistoryPage } from "../features/audit/LoginHistoryPage";
 import { CalendarPage } from "../features/calendar/CalendarPage";
 import { CommandCenterPage } from "../features/commandcenter/CommandCenterPage";
-import { OperationsMonitorPage } from "../features/operations/OperationsMonitorPage";
 import { EmployeeActivityPage } from "../features/operations/employeeActivity/EmployeeActivityPage";
+import { OperationsMonitorPage } from "../features/operations/OperationsMonitorPage";
 import { MyOverdueCasesPage } from "../features/overdue/MyOverdueCasesPage";
 import { OverdueCaseDetailPage } from "../features/overdue/OverdueCaseDetailPage";
 import { OverdueReviewQueuePage } from "../features/overdue/OverdueReviewQueuePage";
@@ -31,6 +31,8 @@ import { NotFoundPage } from "../pages/NotFoundPage";
 import { RealtimeProvider } from "../realtime/RealtimeProvider";
 import { AppLayout } from "./AppLayout";
 import { ProtectedRoute } from "./ProtectedRoute";
+import { SectionRedirect } from "./SectionRedirect";
+import { ClosureQueuePage } from "../features/leads/ClosureQueuePage";
 import { LeadDetailPage } from "../features/leads/LeadDetailPage";
 import { LeadsPage } from "../features/leads/LeadsPage";
 import { MyLeadDetailPage, MyLeadsPage } from "../features/leads/MyLeadsPages";
@@ -117,6 +119,13 @@ export function AppRoutes() {
       <Route element={<RealtimeProvider><AppLayout /></RealtimeProvider>}>
         <Route index element={<HomePage />} />
         <Route path="profile" element={<ProfilePage />} />
+        {/* Admin Panel (25 Dec 2026): each menu has a stable address that opens its first tab; the tabs themselves are the
+            existing screens at their existing addresses. Pending Not Interested requests is the one tab with a new address. */}
+        <Route path="approvals" element={<SectionRedirect section="approvals" />} />
+        <Route path="approvals/not-interested" element={<ProtectedRoute perm={PERM.viewAllLeads}><ClosureQueuePage /></ProtectedRoute>} />
+        <Route path="sales" element={<SectionRedirect section="sales" />} />
+        <Route path="team" element={<SectionRedirect section="team" />} />
+        <Route path="settings" element={<SectionRedirect section="settings" />} />
         
         <Route
           path="leads"

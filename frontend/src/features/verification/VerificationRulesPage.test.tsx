@@ -40,7 +40,8 @@ describe("Verification rules (Admin, P2)", () => {
   it("is in the Admin menu and lists every rule with its department and verifiers", async () => {
     serve();
     renderApp("/admin/verification-rules");
-    const nav = await screen.findByRole("navigation", { name: "Main" });
+    // 25 Dec 2026: in the Admin Panel it is a Settings tab
+    const nav = await screen.findByRole("navigation", { name: "Settings tabs" });
     expect(within(nav).getByRole("link", { name: "Verification rules" })).toBeInTheDocument();
     const table = await screen.findByRole("table", { name: "Verification rules" });
     const ins = (await within(table).findByText("Insurance policies and premium")).closest("tr") as HTMLElement;

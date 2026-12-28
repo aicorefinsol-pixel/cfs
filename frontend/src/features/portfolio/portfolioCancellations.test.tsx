@@ -150,16 +150,16 @@ describe("Navigation: cancellation requests", () => {
   it("appears only for can_decide_cancellations", async () => {
     server.use(signedInAs("Admin"));
     serveOps(access({ can_decide_cancellations: true }));
-    renderApp("/");
-    const nav = within(await screen.findByRole("navigation", { name: "Main" }));
+    renderApp("/settings"); // 25 Dec 2026: an Admin finds it as a Settings tab
+    const nav = within(await screen.findByRole("navigation", { name: "Settings tabs" }));
     expect(await nav.findByRole("link", { name: "Cancellation requests" })).toHaveAttribute("href", "/portfolio-cancellations");
   });
 
   it("is absent otherwise", async () => {
     server.use(signedInAs("Admin"));
     serveOps(access({ can_handle_escalations: true }));
-    renderApp("/");
-    const nav = within(await screen.findByRole("navigation", { name: "Main" }));
+    renderApp("/settings");
+    const nav = within(await screen.findByRole("navigation", { name: "Settings tabs" }));
     await nav.findByRole("link", { name: "Portfolio escalations" });
     expect(nav.queryByRole("link", { name: "Cancellation requests" })).toBeNull();
   });
