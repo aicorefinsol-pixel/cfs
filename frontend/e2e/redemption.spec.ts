@@ -421,7 +421,32 @@ test("E. the RM marks the correction Unable to Assess and resumes it", async ({ 
 test("G. access: Admin and MIS read only; a retired Boss, HR, employees and other RMs see nothing", async ({ browser }) => {
   for (const who of ["admin", "mis"] as const) {
     await as(browser, who, async (page) => {
-      await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Redemptions", exact: true })).toBeVisible();
+      if (who === "admin") {
+        const main = page.getByRole("navigation", { name: "Main" });
+
+        await main.getByRole("link", {
+          name: "Settings",
+          exact: true,
+        }).click();
+
+        await expect(
+          page
+            .getByRole("navigation", { name: "Settings tabs" })
+            .getByRole("link", {
+              name: "Redemptions",
+              exact: true,
+            })
+        ).toBeVisible();
+      } else {
+        await expect(
+          page
+            .getByRole("navigation", { name: "Main" })
+            .getByRole("link", {
+              name: "Redemptions",
+              exact: true,
+            })
+        ).toBeVisible();
+      }
       await page.goto("/redemptions");
       await expect(page.getByRole("button", { name: "New request" })).toHaveCount(0);
       await page.getByRole("row", { name: new RegExp(`#${requestId}\\b`) }).getByRole("button", { name: "Open" }).click();

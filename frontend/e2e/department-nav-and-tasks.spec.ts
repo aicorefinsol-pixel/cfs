@@ -41,6 +41,53 @@ async function links(page: Page): Promise<string[]> {
   return JSON.parse(previous) as string[];
 }
 
+const ADMIN_SECTIONS = [
+  "Home",
+  "Approvals",
+  "Sales",
+  "Clients",
+  "Team",
+  "Settings",
+] as const;
+
+async function adminScreenLabels(page: Page): Promise<string[]> {
+  const main = page.getByRole("navigation", { name: "Main" });
+  const labels: string[] = [];
+
+  for (const section of ADMIN_SECTIONS) {
+    const menu = main.getByRole("link", {
+      name: section,
+      exact: true,
+    });
+
+    if (!(await menu.count())) continue;
+
+    await menu.click();
+
+    const tabs = page.getByRole("navigation", {
+      name: `${section} tabs`,
+    });
+
+    if (await tabs.count()) {
+      const tabLinks = tabs.getByRole("link");
+      await expect(tabLinks.first()).toBeVisible();
+
+      const names = await tabLinks.allTextContents();
+      labels.push(...names.map((name: string) => name.trim()));
+
+      if (section === "Settings") {
+        await expect(
+          tabs.getByRole("link", {
+            name: "Redemptions",
+            exact: true,
+          })
+        ).toBeVisible();
+      }
+    }
+  }
+
+  return [...new Set(labels)];
+}
 /** An authenticated API call from the signed-in page (session cookie + CSRF header). */
 async function api<T = unknown>(page: Page, method: "get" | "post" | "delete", path: string, data?: unknown): Promise<{ status: number; body: T }> {
   const cookies = await page.context().cookies();
@@ -101,8 +148,31 @@ test.describe("Department-specific navigation", () => {
   test("an Admin login with no department keeps every entry (no Admin exemption exists or is needed)", async ({ browser }) => {
     const admin = await sharedAdmin(browser);
     await admin.page.goto("/");
-    const labels = await links(admin.page);
-    for (const kept of ["Schedules", "Employees", "CFS Monitor", "Completion reviews", "Overdue review queue", "KRA configuration"]) expect(labels).toContain(kept);
+
+    const mainLabels = await links(admin.page);
+
+    expect(mainLabels).toEqual([
+      "Home",
+      "Approvals",
+      "Sales",
+      "Clients",
+      "Team",
+      "Settings",
+    ]);
+
+    const labels = await adminScreenLabels(admin.page);
+
+    for (const kept of [
+      "Schedules",
+      "Employees",
+      "CFS Monitor",
+      "Completion reviews",
+      "Overdue review queue",
+      "KRA configuration",
+    ]) {
+      expect(labels).toContain(kept);
+    }
+
     await admin.close();
   });
 
@@ -122,26 +192,46 @@ test.describe("Department-specific navigation", () => {
     test(`an Admin assigned to ${code} follows the ${code} restrictions; the department-less Super Admin keeps the full menu`, async ({ browser }) => {
       const superAdmin = await sharedAdmin(browser);
       await superAdmin.page.goto("/");
-      await expect(superAdmin.page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Redemptions", exact: true })).toBeVisible(); // the last, access-dependent entry has arrived
-      const full = await links(superAdmin.page);
+
+      expect(await links(superAdmin.page)).toEqual([...ADMIN_SECTIONS]);
+
+      const full = await adminScreenLabels(superAdmin.page);
+
       const context = await browser.newContext();
+
       try {
         const page = await context.newPage();
         await signIn(page, email);
-        await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Redemptions", exact: true })).toBeVisible();
-        const labels = await links(page);
-        for (const label of gone.filter((l) => full.includes(l))) expect(labels, `${code} Admin must not see ${label}`).not.toContain(label);
-        // everything the Super Admin has and the department does not restrict is still there (a department may add its own entry)
-        for (const label of full.filter((l) => !gone.includes(l))) {
-          const shown = label;
-          await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: shown, exact: true }), `${code} Admin keeps ${shown}`).toBeVisible();
+
+        expect(await links(page)).toEqual([...ADMIN_SECTIONS]);
+
+        const labels = await adminScreenLabels(page);
+
+        for (const label of gone.filter((item) => full.includes(item))) {
+          expect(
+            labels,
+            `${code} Admin must not see ${label}`
+          ).not.toContain(label);
         }
-        const known = full;
-        const extras = labels.filter((l) => !known.includes(l));
-        // only what comes with having an employee record (and the Loan department's own entry); no restricted entry
-        for (const extra of extras) expect([...EMPLOYEE_RECORD_ENTRIES, ...(code === "LOAN" ? LOAN_OWN_ENTRIES : [])], `unexpected extra entry ${extra}`).toContain(extra);
-        // the Super Admin (no department) kept every restricted entry that its role is offered
-        for (const label of gone.filter((l) => full.includes(l))) expect(full).toContain(label);
+
+        for (const label of full.filter((item) => !gone.includes(item))) {
+          expect(
+            labels,
+            `${code} Admin keeps ${label}`
+          ).toContain(label);
+        }
+
+        const extras = labels.filter((label) => !full.includes(label));
+
+        for (const extra of extras) {
+          expect(
+            [
+              ...EMPLOYEE_RECORD_ENTRIES,
+              ...(code === "LOAN" ? LOAN_OWN_ENTRIES : []),
+            ],
+            `unexpected extra entry ${extra}`
+          ).toContain(extra);
+        }
       } finally {
         await context.close();
       }

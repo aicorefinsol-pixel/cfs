@@ -17,7 +17,21 @@ test("Admin creates an Employee who then sees limited navigation", async ({ page
   test.skip(!ADMIN_PASSWORD, "Set E2E_ADMIN_PASSWORD to run against a live stack.");
 
   await signIn(page, ADMIN_EMAIL, ADMIN_PASSWORD);
-  await page.getByRole("link", { name: "Users" }).click();
+  const main = page.getByRole("navigation", { name: "Main" });
+
+  await main.getByRole("link", {
+    name: "Settings",
+    exact: true,
+  }).click();
+
+  const settingsTabs = page.getByRole("navigation", {
+    name: "Settings tabs",
+  });
+
+  await settingsTabs.getByRole("link", {
+    name: "Users",
+    exact: true,
+  }).click();
   await page.getByRole("button", { name: "Add user" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Email").fill(EMPLOYEE_EMAIL);
