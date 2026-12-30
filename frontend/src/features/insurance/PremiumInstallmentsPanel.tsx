@@ -115,7 +115,7 @@ export function PremiumInstallmentsPanel({ policyId }: { policyId: number }) {
 
             {schedule.data.installments.length === 0 ? (
               <Alert severity="info">
-                No instalment schedule is available for this term yet. Existing policies can be backfilled with the premium-installments management command.
+                No instalment schedule is available. Record the contractual Renewal Date on this policy; legacy dates are not guessed.
               </Alert>
             ) : (
               <TableContainer sx={{ overflowX: "auto" }}>
