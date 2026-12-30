@@ -50,7 +50,7 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(model_name="premiuminstallment", constraint=models.CheckConstraint(condition=models.Q(("amount_due__gte", 0)), name="ins_prem_inst_amount_nonneg")),
         migrations.AddConstraint(model_name="premiuminstallment", constraint=models.CheckConstraint(condition=models.Q(("status__in", ["PENDING", "UNVERIFIED", "PAID", "VOID"])), name="ins_prem_inst_status_chk")),
         migrations.AddConstraint(model_name="premiuminstallment", constraint=models.CheckConstraint(condition=(models.Q(("status", "PAID"), ("paid_on__isnull", False), ("paid_by__isnull", False)) | (~models.Q(("status", "PAID")) & models.Q(("paid_on__isnull", True), ("paid_by__isnull", True)))), name="ins_prem_inst_paid_evidence_chk")),
-        migrations.AddConstraint(model_name="premiuminstallmentreminder", constraint=models.UniqueConstraint(fields=("installment", "milestone", "schedule_version"), name="ins_prem_reminder_inst_ms_ver_uniq")),
+        migrations.AddConstraint(model_name="premiuminstallmentreminder", constraint=models.UniqueConstraint(fields=("installment", "milestone", "schedule_version"), name="ins_prem_rem_inst_msv_uniq")),
         migrations.AddConstraint(model_name="premiuminstallmentreminder", constraint=models.CheckConstraint(condition=models.Q(("milestone__in", [30, 15, 7, 1, 0])), name="ins_prem_reminder_milestone_chk")),
         migrations.AddConstraint(model_name="premiuminstallmentreminder", constraint=models.CheckConstraint(condition=models.Q(("outcome__in", ["SENT", "SKIPPED"])), name="ins_prem_reminder_outcome_chk")),
         migrations.AddIndex(model_name="premiuminstallment", index=models.Index(fields=["status", "due_date", "id"], name="ins_prem_inst_due_idx")),
