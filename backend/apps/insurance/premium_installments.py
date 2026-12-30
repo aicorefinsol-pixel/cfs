@@ -196,8 +196,12 @@ def ensure_term_schedule(term: InsurancePolicyTerm, *, actor=None) -> list[Premi
 
 
 @transaction.atomic
-def ensure_current_policy_schedules() -> dict:
+def ensure_current_policy_schedules(*, actor=None) -> dict:
     """Idempotent catch-up for current terms that existed before this feature."""
+    if actor is None:
+        from apps.recurring.generator import scheduler_user
+
+        actor = scheduler_user()
     term_ids = list(
         InsurancePolicy.objects.filter(
             status__in=(InsurancePolicy.Status.ACTIVE, InsurancePolicy.Status.LAPSED),
@@ -209,7 +213,7 @@ def ensure_current_policy_schedules() -> dict:
         term = InsurancePolicyTerm.objects.select_related("policy", "created_by").get(pk=term_id)
         before = term.premium_installments.count()
         try:
-            rows = ensure_term_schedule(term)
+            rows = ensure_term_schedule(term, actor=actor)
         except InsuranceStateConflict:
             # A paid history is authoritative. A changed anchor is left for manual review.
             continue
