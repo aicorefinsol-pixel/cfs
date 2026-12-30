@@ -1582,7 +1582,7 @@ class PremiumInstallmentReminder(models.Model):
         constraints = [
             models.UniqueConstraint(
                 fields=["installment", "milestone", "schedule_version"],
-                name="ins_prem_reminder_inst_ms_ver_uniq",
+                name="ins_prem_rem_inst_msv_uniq",
             ),
             models.CheckConstraint(
                 condition=Q(milestone__in=[30, 15, 7, 1, 0]),
