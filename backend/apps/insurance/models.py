@@ -1529,8 +1529,8 @@ class PremiumInstallment(models.Model):
             ),
             models.CheckConstraint(
                 condition=(
-                    Q(status="PAID", paid_on__isnull=False, paid_by__isnull=False)
-                    | (~Q(status="PAID") & Q(paid_on__isnull=True) & Q(paid_by__isnull=True))
+                    Q(("status", "PAID"), ("paid_on__isnull", False), ("paid_by__isnull", False))
+                    | (~Q(("status", "PAID")) & Q(("paid_on__isnull", True), ("paid_by__isnull", True)))
                 ),
                 name="ins_prem_inst_paid_evidence_chk",
             ),
