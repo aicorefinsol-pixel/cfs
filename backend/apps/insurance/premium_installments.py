@@ -12,7 +12,7 @@ This is deliberately separate from the policy-expiry renewal workflow:
 from datetime import date, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import F
 from django.utils import timezone
 
@@ -430,10 +430,7 @@ def send_installment_reminders(now=None) -> dict:
                         recipient=recipient,
                     )
                 skipped += outcome == "SKIPPED"
-            except Exception as exc:
+            except IntegrityError:
                 # A concurrent scheduler may have inserted the unique ledger row first.
-                from django.db import IntegrityError
-
-                if not isinstance(exc, IntegrityError):
-                    raise
+                continue
     return {"installment_reminders_sent": sent, "installment_reminders_skipped": skipped}
