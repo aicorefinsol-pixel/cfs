@@ -138,6 +138,16 @@ urlpatterns = [
         name="insurance-policy-history",
     ),
     path(
+        "insurance/policies/<int:pk>/installments/",
+        v.InsurancePolicyInstallmentsView.as_view(),
+        name="insurance-policy-installments",
+    ),
+    path(
+        "insurance/premium-installments/<int:pk>/paid/",
+        v.PremiumInstallmentPaidView.as_view(),
+        name="insurance-premium-installment-paid",
+    ),
+    path(
         "insurance/policies/<int:pk>/renew/",
         v.InsurancePolicyRenewView.as_view(),
         name="insurance-policy-renew",
