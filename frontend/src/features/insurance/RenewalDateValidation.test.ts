@@ -20,4 +20,16 @@ describe("renewal date validation", () => {
   it("refuses an impossible date", () => {
     expect(validateTerm({ ...base, renewal_date: "2027-02-30" }, { numberRequired: true }).renewal_date).toBeTruthy();
   });
+  it("accepts an ISO renewal start date after an existing January start", async () => {
+    const { validateRenewal } = await import("./PolicyDetailPage");
+    const values = { ...base, start_date: "2021-06-01", expiry_date: "2022-05-31" };
+    expect(validateRenewal(values, "2021-01-06").start_date).toBeUndefined();
+  });
+
+  it("rejects an ISO renewal start date equal to the existing start", async () => {
+    const { validateRenewal } = await import("./PolicyDetailPage");
+    const values = { ...base, start_date: "2021-01-06", expiry_date: "2022-01-05" };
+    expect(validateRenewal(values, "2021-01-06").start_date).toMatch(/must start after/);
+  });
+
 });
