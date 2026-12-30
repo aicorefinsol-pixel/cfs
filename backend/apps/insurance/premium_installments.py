@@ -342,20 +342,16 @@ def _milestone(days: int) -> int | None:
 
 
 def _notify(recipient, title: str, body: str, dedup_key: str) -> bool:
-    before = Notification.objects.filter(dedup_key=dedup_key).exists()
-    Notification.objects.bulk_create(
-        [
-            Notification(
-                recipient=recipient,
-                kind=NotificationKind.INS_PREM_DUE,
-                title=title[:200],
-                body=body,
-                dedup_key=dedup_key[:120],
-            )
-        ],
-        ignore_conflicts=True,
+    _, created = Notification.objects.get_or_create(
+        dedup_key=dedup_key[:120],
+        defaults={
+            "recipient": recipient,
+            "kind": NotificationKind.INS_PREM_DUE,
+            "title": title[:200],
+            "body": body,
+        },
     )
-    return not before
+    return created
 
 
 def send_installment_reminders(now=None) -> dict:
@@ -413,13 +409,12 @@ def send_installment_reminders(now=None) -> dict:
                     f"{row.due_date:%d %b %Y}. Amount: ₹{row.amount_due}. "
                     "Open Insurance > Policies to record the payment."
                 )
-                _notify(
+                sent += _notify(
                     user,
                     title,
                     body,
                     f"ins-premium:{row.pk}:{row.schedule_version}:{milestone}",
                 )
-                sent += 1
             PremiumInstallmentReminder.objects.create(
                 installment=row,
                 milestone=milestone,
