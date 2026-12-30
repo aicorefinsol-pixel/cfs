@@ -6,7 +6,7 @@ import pytest
 from apps.insurance import premium_installments
 from apps.insurance.models import InsurancePolicyTerm, PremiumInstallment
 
-from .cov_a_support import frozen_today, make_mgr_client, make_mgr_policy
+from .cov_a_support import frozen_today, make_mgr_client, make_mgr_policy  # noqa: F401
 
 pytestmark = pytest.mark.django_db
 
