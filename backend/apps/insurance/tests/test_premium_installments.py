@@ -40,6 +40,7 @@ def test_twelve_year_term_generates_every_frequency_installment(frequency, expec
         start="2021-06-01",
         expiry="2033-06-01",
         amount="12000.00",
+        renewal="2021-06-01",
     )
     rows = premium_installments._expected_rows(term)
 
@@ -68,6 +69,7 @@ def test_monthly_anchor_does_not_drift_after_february():
         start="2025-01-31",
         expiry="2025-06-01",
         amount="1200.00",
+        renewal="2025-01-31",
         anchor=31,
     )
     rows = premium_installments._expected_rows(term)
@@ -87,6 +89,7 @@ def test_monthly_installments_reconcile_rounding_to_annual_total():
         start="2026-01-01",
         expiry="2027-01-01",
         amount="100.00",
+        renewal="2026-01-01",
     )
     rows = premium_installments._expected_rows(term)
 
@@ -95,7 +98,7 @@ def test_monthly_installments_reconcile_rounding_to_annual_total():
     assert rows[-1]["amount_due"] == Decimal("8.37")
 
 
-def test_policy_renewal_date_does_not_shift_premium_installments():
+def test_installment_schedule_uses_contractual_renewal_date_anchor():
     without_renewal_date = _term(
         InsurancePolicyTerm.Frequency.ANNUAL,
         start="2021-06-01",
@@ -112,9 +115,12 @@ def test_policy_renewal_date_does_not_shift_premium_installments():
     first = premium_installments._expected_rows(without_renewal_date)
     second = premium_installments._expected_rows(with_renewal_date)
 
-    assert [row["due_date"] for row in first] == [row["due_date"] for row in second]
-    assert len(first) == 4
-    assert first[0]["due_date"] == date(2021, 6, 1)
+    assert first == []
+    assert [row["due_date"] for row in second] == [
+        date(2022, 6, 1),
+        date(2023, 6, 1),
+        date(2024, 6, 1),
+    ]
 
 
 @pytest.mark.parametrize(
@@ -139,6 +145,7 @@ def test_created_policy_gets_idempotent_schedule_and_past_rows_need_verification
         premium_amount="24,000",
         start_date="2021-06-01",
         expiry_date="2033-06-01",
+        renewal_date="2021-06-01",
     )
     term = InsurancePolicyTerm.objects.get(pk=policy["current_term"]["id"])
 
@@ -223,6 +230,7 @@ def test_installment_reminders_are_idempotent_and_advance_by_milestone(
         premium_amount="12,000",
         start_date="2026-12-10",
         expiry_date="2027-12-10",
+        renewal_date="2026-12-10",
     )
     term = InsurancePolicyTerm.objects.get(pk=policy["current_term"]["id"])
     installment = term.premium_installments.get(sequence=1)
