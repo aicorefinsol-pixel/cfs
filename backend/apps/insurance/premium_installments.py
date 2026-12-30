@@ -210,13 +210,15 @@ def ensure_current_policy_schedules(*, actor=None) -> dict:
     created = 0
     for term_id in term_ids:
         term = InsurancePolicyTerm.objects.select_related("policy", "created_by").get(pk=term_id)
-        before = term.premium_installments.count()
+        existing_sequences = set(
+            term.premium_installments.values_list("sequence", flat=True)
+        )
         try:
             rows = ensure_term_schedule(term, actor=actor)
         except InsuranceStateConflict:
             # A paid history is authoritative. A changed anchor is left for manual review.
             continue
-        created += max(0, len(rows) - before)
+        created += sum(row.sequence not in existing_sequences for row in rows)
     return {"installments_created": created}
 
 
