@@ -6,6 +6,7 @@ This is deliberately separate from the policy-expiry renewal workflow:
 - policy renewal cases and payment instalments share the same contractual due-date anchor, but record different work;
 - annual premium is split across the frequencies within each policy year;
 - historical dues created for existing records start UNVERIFIED, never assumed paid or unpaid;
+- legacy recurring terms without a recorded renewal_date are skipped rather than assigned guessed dates;
 - reminders go only to the policy's responsible employee with valid Insurance access.
 """
 
