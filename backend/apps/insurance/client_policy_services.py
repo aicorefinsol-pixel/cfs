@@ -872,6 +872,9 @@ def create_policy(*, actor, data: dict) -> InsurancePolicy:
         created_by=actor,
         **{k: v for k, v in term_data.items() if k != "key"},
     )
+    from .premium_installments import ensure_term_schedule
+
+    ensure_term_schedule(term, actor=actor)
     policy.current_term = term
     policy.save(update_fields=["current_term"])
     InsurancePolicyEvent.objects.create(
@@ -1008,6 +1011,9 @@ def renew_policy(*, actor, policy_id: int, version: int, data: dict) -> Insuranc
         created_by=actor,
         **{k: v for k, v in term_data.items() if k != "key"},
     )
+    from .premium_installments import ensure_term_schedule
+
+    ensure_term_schedule(term, actor=actor)
     policy.current_term = term
     policy.policy_number_key = term_data["key"]
     policy.version += 1
@@ -1090,6 +1096,9 @@ def set_renewal_date(
     term.renewal_anchor_day = new.day
     term.renewal_date_basis = renewal_dates.BASIS_ENTERED
     term.save(update_fields=["renewal_date", "renewal_anchor_day", "renewal_date_basis"])
+    from .premium_installments import ensure_term_schedule
+
+    ensure_term_schedule(term, actor=actor)
     policy.version += 1
     policy.updated_by = actor
     policy.save(update_fields=["version", "updated_by", "updated_at"])
