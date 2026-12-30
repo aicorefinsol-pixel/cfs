@@ -30,6 +30,7 @@ import {
 } from "./clientPolicyQueries";
 import { ConfirmDialog, Facts, HistoryList, PageLoading, PolicyStatusChip, RenewalChip, SuccessNote } from "./ClientPolicyShared";
 import { TermFields, validateTerm, type TermValues } from "./PolicyFormDialog";
+import { PremiumInstallmentsPanel } from "./PremiumInstallmentsPanel";
 
 function ConflictAlert({ what, onReload }: { what: string; onReload: () => void }) {
   return (
@@ -412,6 +413,7 @@ export function PolicyDetailPage() {
           </Table>
         </TableContainer>
       </Paper>
+      <PremiumInstallmentsPanel policyId={p.id} />
       <HistoryList label="Policy history" rows={history.data} eventLabels={POLICY_EVENT_LABEL} loading={history.isLoading} error={history.error} />
 
       {dialog === "edit" && <EditPolicyDialog policy={p} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); setDone("Policy details saved."); }} />}
