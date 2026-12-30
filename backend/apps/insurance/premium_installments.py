@@ -12,7 +12,7 @@ This is deliberately separate from the policy-expiry renewal workflow:
 from datetime import date, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 
-from django.db import IntegrityError, transaction
+from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
 
@@ -36,7 +36,6 @@ from .models import (
 
 CENT = Decimal("0.01")
 REMINDER_MILESTONES = (30, 15, 7, 1, 0)
-LIVE_POLICY_STATUSES = (InsurancePolicy.Status.ACTIVE,)
 
 
 def _expected_rows(term: InsurancePolicyTerm) -> list[dict]:
@@ -53,7 +52,7 @@ def _expected_rows(term: InsurancePolicyTerm) -> list[dict]:
         if months is None:
             return []
         cycles_per_year = 12 // months
-        anchor_day = term.renewal_anchor_day or anchor.day
+        anchor_day = anchor.day
         due_dates = []
         due = anchor
         while due < term.expiry_date:
@@ -362,7 +361,7 @@ def _notify(recipient, title: str, body: str, dedup_key: str) -> bool:
 def send_installment_reminders(now=None) -> dict:
     """Send one latest reached milestone for each pending instalment, at most once."""
     now = now or timezone.now()
-    today = timezone.localdate()
+    today = timezone.localdate(now)
     candidates = PremiumInstallment.objects.filter(
         status=PremiumInstallment.Status.PENDING,
         due_date__gte=today,
@@ -420,13 +419,21 @@ def send_installment_reminders(now=None) -> dict:
                     body,
                     f"ins-premium:{row.pk}:{row.schedule_version}:{milestone}",
                 )
-            PremiumInstallmentReminder.objects.create(
-                installment=row,
-                milestone=milestone,
-                schedule_version=row.schedule_version,
-                outcome=outcome,
-                detail=detail,
-                recipient=recipient,
-            )
-            skipped += outcome == "SKIPPED"
+            try:
+                with transaction.atomic():
+                    PremiumInstallmentReminder.objects.create(
+                        installment=row,
+                        milestone=milestone,
+                        schedule_version=row.schedule_version,
+                        outcome=outcome,
+                        detail=detail,
+                        recipient=recipient,
+                    )
+                skipped += outcome == "SKIPPED"
+            except Exception as exc:
+                # A concurrent scheduler may have inserted the unique ledger row first.
+                from django.db import IntegrityError
+
+                if not isinstance(exc, IntegrityError):
+                    raise
     return {"installment_reminders_sent": sent, "installment_reminders_skipped": skipped}
