@@ -46,9 +46,10 @@ def _expected_rows(term: InsurancePolicyTerm) -> list[dict]:
         cycles_per_year = 1
     else:
         months = renewal_dates.cycle_months(frequency)
-        anchor = term.renewal_date
-        # Do not invent a contractual date for legacy conversions / imported policies.
-        if months is None or anchor is None:
+        anchor = term.renewal_date or term.start_date
+        # Recurring premiums normally begin at inception. Existing recurring policies may
+        # still need an explicit renewal date if their original contract is not recorded.
+        if months is None:
             return []
         cycles_per_year = 12 // months
         anchor_day = term.renewal_anchor_day or anchor.day
@@ -67,7 +68,7 @@ def _expected_rows(term: InsurancePolicyTerm) -> list[dict]:
         running = Decimal("0.00")
         for offset, due in enumerate(block):
             # Correct the final instalment in each policy year for rounding pennies.
-            amount = annual - running if offset == len(block) - 1 else base
+            amount = annual - running if len(block) == cycles_per_year and offset == len(block) - 1 else base
             running += amount
             output.append(
                 {
@@ -337,7 +338,7 @@ def _milestone(days: int) -> int | None:
     if days < 0 or days > REMINDER_MILESTONES[0]:
         return None
     reached = [milestone for milestone in REMINDER_MILESTONES if days <= milestone]
-    return min(reached) if reached else None
+    return max(reached) if reached else None
 
 
 def _notify(recipient, title: str, body: str, dedup_key: str) -> bool:
@@ -360,7 +361,6 @@ def send_installment_reminders(now=None) -> dict:
     today = timezone.localdate()
     candidates = PremiumInstallment.objects.filter(
         status=PremiumInstallment.Status.PENDING,
-        due_date__gte=today,
         due_date__lte=today + timedelta(days=REMINDER_MILESTONES[0]),
         term__policy__status=InsurancePolicy.Status.ACTIVE,
         term__policy__current_term_id=F("term_id"),
@@ -384,7 +384,9 @@ def send_installment_reminders(now=None) -> dict:
                 continue
             days = (row.due_date - today).days
             milestone = _milestone(days)
-            if milestone is None:
+            if milestone is None or days < 0:
+                # Overdue dues stay visible in the schedule; they are not sent a misleading
+                # "due today" notification by this pre-due reminder workflow.
                 continue
             if PremiumInstallmentReminder.objects.filter(
                 installment=row, milestone=milestone, schedule_version=row.schedule_version
