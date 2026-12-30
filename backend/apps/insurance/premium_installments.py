@@ -393,7 +393,7 @@ def send_installment_reminders(now=None) -> dict:
     for candidate in candidates.iterator():
         with transaction.atomic():
             row = (
-                PremiumInstallment.objects.select_for_update()
+                PremiumInstallment.objects.select_for_update(of=("self",))
                 .select_related(
                     "term__policy__client",
                     "term__policy__responsible_employee__user",
