@@ -1,0 +1,426 @@
+"""Recurring insurance-premium instalment schedules, payment recording and reminders.
+
+This is deliberately separate from the policy-expiry renewal workflow:
+- the term's renewal_date is the contractual first instalment date / recurrence anchor;
+- instalments repeat at the selected premium frequency up to (but not including) expiry_date;
+- annual premium is split across the frequencies within each policy year;
+- historical dues created for existing records start UNVERIFIED, never assumed paid or unpaid;
+- reminders go only to the policy's responsible employee with valid Insurance access.
+"""
+
+from datetime import date, timedelta
+from decimal import Decimal, ROUND_HALF_UP
+
+from django.db import IntegrityError, transaction
+from django.db.models import F
+from django.utils import timezone
+
+from apps.notifications.models import Notification, NotificationKind
+
+from . import renewal_dates, scope
+from .access import has_insurance_access
+from .errors import (
+    InsuranceAccessDenied,
+    InsurancePolicyNotFound,
+    InsuranceRecordVersionConflict,
+    InsuranceStateConflict,
+)
+from .models import (
+    InsurancePolicy,
+    InsurancePolicyEvent,
+    InsurancePolicyTerm,
+    PremiumInstallment,
+    PremiumInstallmentReminder,
+)
+
+CENT = Decimal("0.01")
+REMINDER_MILESTONES = (30, 15, 7, 1, 0)
+LIVE_POLICY_STATUSES = (InsurancePolicy.Status.ACTIVE,)
+
+
+def _expected_rows(term: InsurancePolicyTerm) -> list[dict]:
+    """Build the deterministic recurrence. The expiry boundary is exclusive."""
+    frequency = term.premium_frequency
+    if frequency == InsurancePolicyTerm.Frequency.SINGLE:
+        due_dates = [term.start_date]
+        cycles_per_year = 1
+    else:
+        months = renewal_dates.cycle_months(frequency)
+        anchor = term.renewal_date
+        # Do not invent a contractual date for legacy conversions / imported policies.
+        if months is None or anchor is None:
+            return []
+        cycles_per_year = 12 // months
+        anchor_day = term.renewal_anchor_day or anchor.day
+        due_dates = []
+        due = anchor
+        while due < term.expiry_date:
+            due_dates.append(due)
+            due = renewal_dates.add_months(due, months, anchor_day)
+
+    annual = Decimal(term.premium_amount).quantize(CENT, rounding=ROUND_HALF_UP)
+    base = (annual / Decimal(cycles_per_year)).quantize(CENT, rounding=ROUND_HALF_UP)
+    today = timezone.localdate()
+    output = []
+    for first in range(0, len(due_dates), cycles_per_year):
+        block = due_dates[first : first + cycles_per_year]
+        running = Decimal("0.00")
+        for offset, due in enumerate(block):
+            # Correct the final instalment in each policy year for rounding pennies.
+            amount = annual - running if offset == len(block) - 1 else base
+            running += amount
+            output.append(
+                {
+                    "sequence": first + offset + 1,
+                    "due_date": due,
+                    "amount_due": amount.quantize(CENT),
+                    "status": (
+                        PremiumInstallment.Status.UNVERIFIED
+                        if due < today
+                        else PremiumInstallment.Status.PENDING
+                    ),
+                }
+            )
+    return output
+
+
+def ensure_term_schedule(term: InsurancePolicyTerm, *, actor=None) -> list[PremiumInstallment]:
+    """Create missing rows or reconcile un-paid rows, preserving paid evidence."""
+    term = InsurancePolicyTerm.objects.select_for_update().get(pk=term.pk)
+    expected = _expected_rows(term)
+    existing = list(term.premium_installments.select_for_update().order_by("sequence"))
+    by_sequence = {row.sequence: row for row in existing}
+    changed = []
+    result = []
+
+    # A schedule cannot silently move an already-paid instalment.
+    for values in expected:
+        row = by_sequence.get(values["sequence"])
+        if row and row.status == PremiumInstallment.Status.PAID and (
+            row.due_date != values["due_date"] or row.amount_due != values["amount_due"]
+        ):
+            raise InsuranceStateConflict(
+                "A premium schedule with recorded payments cannot be shifted. "
+                "Contact an Insurance Manager to review the policy history."
+            )
+
+    for values in expected:
+        row = by_sequence.get(values["sequence"])
+        if row is None:
+            row = PremiumInstallment.objects.create(
+                term=term,
+                created_by=actor,
+                **values,
+            )
+            result.append(row)
+            changed.append(
+                {
+                    "sequence": row.sequence,
+                    "due_date": row.due_date.isoformat(),
+                    "amount_due": str(row.amount_due),
+                    "status": row.status,
+                    "change": "created",
+                }
+            )
+            continue
+
+        if row.status == PremiumInstallment.Status.PAID:
+            result.append(row)
+            continue
+
+        before = {
+            "due_date": row.due_date.isoformat(),
+            "amount_due": str(row.amount_due),
+            "status": row.status,
+        }
+        new_status = values["status"] if row.status == PremiumInstallment.Status.VOID else row.status
+        updates = (
+            row.due_date != values["due_date"]
+            or row.amount_due != values["amount_due"]
+            or row.status != new_status
+        )
+        if updates:
+            row.due_date = values["due_date"]
+            row.amount_due = values["amount_due"]
+            row.status = new_status
+            row.version += 1
+            row.schedule_version += 1
+            row.save(
+                update_fields=[
+                    "due_date",
+                    "amount_due",
+                    "status",
+                    "version",
+                    "schedule_version",
+                    "updated_at",
+                ]
+            )
+            changed.append(
+                {
+                    "sequence": row.sequence,
+                    "old": before,
+                    "new": {
+                        "due_date": row.due_date.isoformat(),
+                        "amount_due": str(row.amount_due),
+                        "status": row.status,
+                    },
+                }
+            )
+        result.append(row)
+
+    expected_sequences = {item["sequence"] for item in expected}
+    for row in existing:
+        if row.sequence in expected_sequences or row.status in (
+            PremiumInstallment.Status.PAID,
+            PremiumInstallment.Status.VOID,
+        ):
+            continue
+        before = {"due_date": row.due_date.isoformat(), "status": row.status}
+        row.status = PremiumInstallment.Status.VOID
+        row.version += 1
+        row.schedule_version += 1
+        row.save(update_fields=["status", "version", "schedule_version", "updated_at"])
+        changed.append({"sequence": row.sequence, "old": before, "new": {"status": "VOID"}})
+
+    if changed:
+        InsurancePolicyEvent.objects.create(
+            policy=term.policy,
+            term=term,
+            event_type="PREMIUM_SCHEDULE_UPDATED",
+            actor=actor or term.created_by,
+            changes={"frequency": term.premium_frequency, "changes": changed},
+        )
+    return result
+
+
+@transaction.atomic
+def ensure_current_policy_schedules() -> dict:
+    """Idempotent catch-up for current terms that existed before this feature."""
+    term_ids = list(
+        InsurancePolicy.objects.filter(
+            status__in=LIVE_POLICY_STATUSES,
+            current_term__isnull=False,
+        ).values_list("current_term_id", flat=True)
+    )
+    created = 0
+    for term_id in term_ids:
+        term = InsurancePolicyTerm.objects.select_related("policy", "created_by").get(pk=term_id)
+        before = term.premium_installments.count()
+        try:
+            rows = ensure_term_schedule(term)
+        except InsuranceStateConflict:
+            # A paid history is authoritative. A changed anchor is left for manual review.
+            continue
+        created += max(0, len(rows) - before)
+    return {"installments_created": created}
+
+
+def schedule_for_policy(actor, policy_id: int):
+    """Return the current term's schedule, scoped exactly like the policy detail API."""
+    if not has_insurance_access(actor):
+        raise InsuranceAccessDenied()
+    policy = (
+        scope.policies(actor)
+        .select_related("current_term")
+        .filter(pk=policy_id)
+        .first()
+    )
+    if policy is None:
+        raise InsurancePolicyNotFound()
+    term = policy.current_term
+    if term is None:
+        return None, []
+    rows = term.premium_installments.exclude(status=PremiumInstallment.Status.VOID).order_by(
+        "sequence"
+    )
+    return term, list(rows)
+
+
+def _paid_date(raw, term) -> date:
+    today = timezone.localdate()
+    if raw in (None, ""):
+        return today
+    if isinstance(raw, date):
+        value = raw
+    else:
+        try:
+            value = date.fromisoformat(str(raw).strip())
+        except ValueError:
+            from apps.core.errors import FieldValidationError
+
+            raise FieldValidationError(fields={"paid_on": ["Use the format YYYY-MM-DD."]}) from None
+    if value > today:
+        from apps.core.errors import FieldValidationError
+
+        raise FieldValidationError(fields={"paid_on": ["Cannot be in the future."]})
+    if value < term.start_date:
+        from apps.core.errors import FieldValidationError
+
+        raise FieldValidationError(fields={"paid_on": ["Cannot be before the policy term starts."]})
+    return value
+
+
+@transaction.atomic
+def mark_installment_paid(
+    *,
+    actor,
+    installment_id: int,
+    version: int,
+    paid_on=None,
+    payment_reference: str = "",
+    notes: str = "",
+) -> PremiumInstallment:
+    if not has_insurance_access(actor):
+        raise InsuranceAccessDenied()
+    row = (
+        PremiumInstallment.objects.select_for_update()
+        .select_related("term__policy", "term__policy__client")
+        .filter(term__policy_id__in=scope.policies(actor).values("pk"))
+        .filter(pk=installment_id)
+        .first()
+    )
+    if row is None:
+        raise InsurancePolicyNotFound()
+    if row.version != version:
+        raise InsuranceRecordVersionConflict()
+    if row.status not in (
+        PremiumInstallment.Status.PENDING,
+        PremiumInstallment.Status.UNVERIFIED,
+    ):
+        raise InsuranceStateConflict("Only a pending or unverified instalment can be marked paid.")
+
+    from apps.core.errors import FieldValidationError
+
+    reference = (payment_reference or "").strip()
+    note = (notes or "").strip()
+    if len(reference) > 120:
+        raise FieldValidationError(fields={"payment_reference": ["At most 120 characters."]})
+    if len(note) > 1000:
+        raise FieldValidationError(fields={"notes": ["At most 1000 characters."]})
+
+    row.status = PremiumInstallment.Status.PAID
+    row.paid_on = _paid_date(paid_on, row.term)
+    row.payment_reference = reference
+    row.payment_notes = note
+    row.paid_by = actor
+    row.version += 1
+    row.save(
+        update_fields=[
+            "status",
+            "paid_on",
+            "payment_reference",
+            "payment_notes",
+            "paid_by",
+            "version",
+            "updated_at",
+        ]
+    )
+    InsurancePolicyEvent.objects.create(
+        policy=row.term.policy,
+        term=row.term,
+        event_type="PREMIUM_INSTALLMENT_PAID",
+        actor=actor,
+        changes={
+            "installment_id": row.pk,
+            "sequence": row.sequence,
+            "due_date": row.due_date.isoformat(),
+            "amount": str(row.amount_due),
+            "paid_on": row.paid_on.isoformat(),
+            "payment_reference": reference,
+            "notes": note,
+        },
+    )
+    return row
+
+
+def _milestone(days: int) -> int | None:
+    if days < 0 or days > REMINDER_MILESTONES[0]:
+        return None
+    reached = [milestone for milestone in REMINDER_MILESTONES if days <= milestone]
+    return min(reached) if reached else None
+
+
+def _notify(recipient, title: str, body: str, dedup_key: str) -> bool:
+    try:
+        Notification.objects.create(
+            recipient=recipient,
+            kind=NotificationKind.INS_PREM_DUE,
+            title=title[:200],
+            body=body,
+            dedup_key=dedup_key[:120],
+        )
+        return True
+    except IntegrityError:
+        return False
+
+
+def send_installment_reminders(now=None) -> dict:
+    """Send one latest reached milestone for each pending instalment, at most once."""
+    now = now or timezone.now()
+    today = timezone.localdate()
+    candidates = PremiumInstallment.objects.filter(
+        status=PremiumInstallment.Status.PENDING,
+        due_date__gte=today,
+        due_date__lte=today + timedelta(days=REMINDER_MILESTONES[0]),
+        term__policy__status=InsurancePolicy.Status.ACTIVE,
+        term__policy__current_term_id=F("term_id"),
+    ).select_related(
+        "term__policy__client",
+        "term__policy__responsible_employee__user",
+    )
+    sent = skipped = 0
+    for candidate in candidates.iterator():
+        with transaction.atomic():
+            row = (
+                PremiumInstallment.objects.select_for_update()
+                .select_related(
+                    "term__policy__client",
+                    "term__policy__responsible_employee__user",
+                )
+                .filter(pk=candidate.pk, status=PremiumInstallment.Status.PENDING)
+                .first()
+            )
+            if row is None:
+                continue
+            days = (row.due_date - today).days
+            milestone = _milestone(days)
+            if milestone is None:
+                continue
+            if PremiumInstallmentReminder.objects.filter(
+                installment=row, milestone=milestone, schedule_version=row.schedule_version
+            ).exists():
+                continue
+
+            employee = row.term.policy.responsible_employee
+            user = employee.user if employee and employee.is_active else None
+            detail = ""
+            outcome = "SENT"
+            if user is None or not user.is_active or not has_insurance_access(user):
+                outcome = "SKIPPED"
+                detail = "No active responsible employee with Insurance access."
+                recipient = None
+            else:
+                recipient = user
+                title = f"Premium instalment due in {days} day(s): {row.term.policy.client.name}"
+                body = (
+                    f"Instalment #{row.sequence} for policy {row.term.policy_number} is due on "
+                    f"{row.due_date:%d %b %Y}. Amount: ₹{row.amount_due}. "
+                    "Open Insurance > Policies to record the payment."
+                )
+                _notify(
+                    user,
+                    title,
+                    body,
+                    f"ins-premium:{row.pk}:{row.schedule_version}:{milestone}",
+                )
+                sent += 1
+            PremiumInstallmentReminder.objects.create(
+                installment=row,
+                milestone=milestone,
+                schedule_version=row.schedule_version,
+                outcome=outcome,
+                detail=detail,
+                recipient=recipient,
+            )
+            skipped += outcome == "SKIPPED"
+    return {"installment_reminders_sent": sent, "installment_reminders_skipped": skipped}
