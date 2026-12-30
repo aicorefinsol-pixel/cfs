@@ -19,7 +19,7 @@ from apps.core.errors import FieldValidationError
 from apps.core.pagination import StandardPagination
 from apps.core.serializers import ErrorSerializer
 
-from .. import business_link, conversion_services, scope, selectors, services
+from .. import business_link, conversion_services, premium_installments, scope, selectors, services
 from ..access import check_access, has_insurance_access, is_insurance_manager
 from ..errors import InsuranceAccessDenied, ProspectNotFound
 from ..models import InsuranceContact, InsuranceFollowUp, Prospect
@@ -934,6 +934,73 @@ class InsurancePolicyDetailView(GenericAPIView):
         return Response(
             self.get_serializer(_policy(request.user, pk, detail=True, scoped=False)).data
         )
+
+
+class InsurancePolicyInstallmentsView(GenericAPIView):
+    """The recurring premium schedule is separate from policy-expiry renewal cases."""
+
+    permission_classes = [HasInsuranceAccess]
+    serializer_class = s.PremiumInstallmentScheduleSerializer
+    pagination_class = None
+
+    @extend_schema(
+        tags=_TAG,
+        responses={200: s.PremiumInstallmentScheduleSerializer, **_ERR},
+        summary="Current term premium instalment schedule",
+    )
+    def get(self, request, pk):
+        policy = _policy(request.user, pk)
+        term, rows = premium_installments.schedule_for_policy(request.user, pk)
+        from decimal import Decimal
+
+        pending = [row for row in rows if row.status == row.Status.PENDING]
+        unverified = [row for row in rows if row.status == row.Status.UNVERIFIED]
+        paid = [row for row in rows if row.status == row.Status.PAID]
+        payload = {
+            "term_id": term.pk if term else None,
+            "premium_frequency": term.premium_frequency if term else None,
+            "annual_premium": term.premium_amount if term else None,
+            "total_installments": len(rows),
+            "pending_count": len(pending),
+            "unverified_count": len(unverified),
+            "paid_count": len(paid),
+            "paid_total": sum((row.amount_due for row in paid), Decimal("0.00")),
+            "due_total": sum((row.amount_due for row in pending), Decimal("0.00")),
+            "installments": rows,
+        }
+        return Response(self.get_serializer(payload).data)
+
+
+class PremiumInstallmentPaidView(GenericAPIView):
+    permission_classes = [HasInsuranceAccess]
+    serializer_class = s.PremiumInstallmentSerializer
+
+    @extend_schema(
+        tags=_TAG,
+        request=s.PremiumInstallmentPaymentSerializer,
+        responses={200: s.PremiumInstallmentSerializer, **_ERR},
+        summary="Record a premium instalment payment",
+    )
+    def post(self, request, pk):
+        from ..models import PremiumInstallment
+
+        if not scope.policies(request.user).filter(
+            premium_installments__pk=pk
+        ).exists():
+            raise InsurancePolicyNotFound()
+        serializer = s.PremiumInstallmentPaymentSerializer(data=request.data)
+        _reject_unknown_keys(request, serializer)
+        serializer.is_valid(raise_exception=True)
+        data = dict(serializer.validated_data)
+        row = premium_installments.mark_installment_paid(
+            actor=request.user,
+            installment_id=pk,
+            version=data["version"],
+            paid_on=data.get("paid_on"),
+            payment_reference=data.get("payment_reference", ""),
+            notes=data.get("notes", ""),
+        )
+        return Response(self.get_serializer(row).data)
 
 
 class InsurancePolicyHistoryView(GenericAPIView):
