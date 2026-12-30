@@ -1,10 +1,13 @@
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 import pytest
+import time_machine
 
 from apps.insurance import premium_installments
+from apps.core.timeutils import IST
 from apps.insurance.models import InsurancePolicyTerm, PremiumInstallment
+from apps.notifications.models import Notification, NotificationKind
 
 from .cov_a_support import frozen_today, make_mgr_client, make_mgr_policy, mgr_company  # noqa: F401
 
@@ -208,4 +211,42 @@ def test_unverified_installment_requires_historical_payment_evidence(
     assert response.status_code == 400, response.content
     installment.refresh_from_db()
     assert installment.status == PremiumInstallment.Status.UNVERIFIED
+
+def test_installment_reminders_are_idempotent_and_advance_by_milestone(
+    make_mgr_client, make_mgr_policy, frozen_today, ins_manager
+):
+    client = make_mgr_client(name="Reminder Test", mobile="9876500014")
+    policy = make_mgr_policy(
+        client,
+        policy_number="INST-REM-01",
+        premium_frequency="ANNUAL",
+        premium_amount="12,000",
+        start_date="2026-12-10",
+        expiry_date="2027-12-10",
+    )
+    term = InsurancePolicyTerm.objects.get(pk=policy["current_term"]["id"])
+    installment = term.premium_installments.get(sequence=1)
+    assert installment.status == PremiumInstallment.Status.PENDING
+
+    first = premium_installments.send_installment_reminders()
+    duplicate = premium_installments.send_installment_reminders()
+
+    assert first["installment_reminders_sent"] == 1
+    assert duplicate["installment_reminders_sent"] == 0
+    assert Notification.objects.filter(
+        recipient=ins_manager,
+        kind=NotificationKind.INS_PREM_DUE,
+    ).count() == 1
+
+    with time_machine.travel(datetime(2026, 11, 25, 12, 0, tzinfo=IST), tick=False):
+        second = premium_installments.send_installment_reminders()
+
+    assert second["installment_reminders_sent"] == 1
+    assert list(
+        installment.reminders.order_by("milestone").values_list("milestone", flat=True)
+    ) == [15, 30]
+    assert Notification.objects.filter(
+        recipient=ins_manager,
+        kind=NotificationKind.INS_PREM_DUE,
+    ).count() == 2
 
