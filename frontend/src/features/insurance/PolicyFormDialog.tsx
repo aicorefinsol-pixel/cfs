@@ -108,11 +108,16 @@ export function toPolicyInput(v: PolicyFormValues, typeRequiresDetails?: boolean
 }
 
 /** Annual total premium, frequency, optional sum insured and the term dates. */
-export function TermFields<T extends TermValues>({ v, set, errorFor, numberLabel, numberHelper, numberRequired }: {
+export function TermFields<T extends TermValues>({ v, set, errorFor, numberLabel, numberHelper, numberRequired, startDateHelper }: {
   v: T; set: (f: keyof TermValues, value: string) => void; errorFor: (f: keyof TermValues) => string | undefined;
-  numberLabel: string; numberHelper?: string; numberRequired: boolean;
+  numberLabel: string; numberHelper?: string; numberRequired: boolean; startDateHelper?: string;
 }) {
-  const date = { inputLabel: { shrink: true } };
+  // Use an explicit ISO text date instead of the browser-locale-dependent native date input.
+  // This prevents DD/MM/YYYY vs MM/DD/YYYY ambiguity when creating or renewing a policy.
+  const isoDateInput = {
+    inputLabel: { shrink: true },
+    htmlInput: { placeholder: "YYYY-MM-DD", inputMode: "numeric" as const, pattern: "\\d{4}-\\d{2}-\\d{2}" },
+  };
   return (
     <>
       <TextField size="small" label={numberLabel} required={numberRequired} value={v.policy_number} error={!!errorFor("policy_number")}
@@ -131,14 +136,18 @@ export function TermFields<T extends TermValues>({ v, set, errorFor, numberLabel
         helperText={errorFor("sum_insured") ?? "Optional."} slotProps={{ htmlInput: { inputMode: "decimal" } }}
         onChange={(e) => set("sum_insured", e.target.value)} />
       <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-        <TextField size="small" fullWidth required type="date" label="Start date" value={v.start_date} slotProps={date}
-          error={!!errorFor("start_date")} helperText={errorFor("start_date")} onChange={(e) => set("start_date", e.target.value)} />
-        <TextField size="small" fullWidth required type="date" label="Expiry date" value={v.expiry_date} slotProps={date}
-          error={!!errorFor("expiry_date")} helperText={errorFor("expiry_date")} onChange={(e) => set("expiry_date", e.target.value)} />
+        <TextField size="small" fullWidth required label="Start date (YYYY-MM-DD)" value={v.start_date} slotProps={isoDateInput}
+          error={!!errorFor("start_date")}
+          helperText={errorFor("start_date") ?? startDateHelper ?? "Use YYYY-MM-DD, for example 2021-06-01."}
+          onChange={(e) => set("start_date", e.target.value)} />
+        <TextField size="small" fullWidth required label="Expiry date (YYYY-MM-DD)" value={v.expiry_date} slotProps={isoDateInput}
+          error={!!errorFor("expiry_date")}
+          helperText={errorFor("expiry_date") ?? "Use YYYY-MM-DD, for example 2022-05-31."}
+          onChange={(e) => set("expiry_date", e.target.value)} />
       </Stack>
-      <TextField size="small" type="date" label="Renewal date (optional)" value={v.renewal_date ?? ""} slotProps={date}
+      <TextField size="small" label="Renewal date (YYYY-MM-DD, optional)" value={v.renewal_date ?? ""} slotProps={isoDateInput}
         error={!!errorFor("renewal_date")}
-        helperText={errorFor("renewal_date") ?? "Drives renewal reminders and the Renewal Sheet. Blank = the expiry date is used."}
+        helperText={errorFor("renewal_date") ?? "Use YYYY-MM-DD. Drives renewal reminders and the Renewal Sheet. Blank = the expiry date is used."}
         onChange={(e) => set("renewal_date", e.target.value)} />
     </>
   );
