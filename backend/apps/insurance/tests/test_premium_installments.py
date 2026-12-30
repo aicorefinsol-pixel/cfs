@@ -98,6 +98,38 @@ def test_monthly_installments_reconcile_rounding_to_annual_total():
     assert rows[-1]["amount_due"] == Decimal("8.37")
 
 
+def test_five_year_monthly_schedule_has_sixty_installments_not_sixty_one():
+    term = _term(
+        InsurancePolicyTerm.Frequency.MONTHLY,
+        start="2026-01-01",
+        expiry="2031-01-01",
+        amount="24000.00",
+        renewal="2026-01-01",
+    )
+    rows = premium_installments._expected_rows(term)
+
+    assert len(rows) == 60
+    assert rows[0]["due_date"] == date(2026, 1, 1)
+    assert rows[-1]["due_date"] == date(2030, 12, 1)
+    assert all(row["due_date"] < date(2031, 1, 1) for row in rows)
+    assert sum((row["amount_due"] for row in rows), Decimal("0.00")) == Decimal("120000.00")
+
+
+def test_first_renewal_due_on_expiry_is_included_for_current_term():
+    term = _term(
+        InsurancePolicyTerm.Frequency.ANNUAL,
+        start="2025-12-26",
+        expiry="2026-12-25",
+        amount="24000.00",
+        renewal="2026-12-25",
+    )
+    rows = premium_installments._expected_rows(term)
+
+    assert len(rows) == 1
+    assert rows[0]["due_date"] == date(2026, 12, 25)
+    assert rows[0]["amount_due"] == Decimal("24000.00")
+
+
 def test_installment_schedule_uses_contractual_renewal_date_anchor():
     without_renewal_date = _term(
         InsurancePolicyTerm.Frequency.ANNUAL,
