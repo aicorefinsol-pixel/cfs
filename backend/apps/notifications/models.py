@@ -35,6 +35,7 @@ class NotificationKind(models.TextChoices):
     INS_RENEWAL_DUE = "INS_RENEWAL_DUE", "Insurance renewal reminder"
     INS_RENEWAL_CASE = "INS_RENEWAL_CASE", "Insurance renewal case assigned"
     INS_RENEWAL_FLAG = "INS_RENEWAL_FLAG", "Insurance renewal needs an owner"
+    INS_PREM_DUE = "INS_PREM_DUE", "Insurance premium instalment due"
     # CRM insurance identity work (in-app only; no email, no client information).
     INS_WORK = "INS_WORK", "Insurance verification work assigned"
     INS_WORK_FLAG = "INS_WORK_FLAG", "Insurance verification work needs attention"
