@@ -110,7 +110,8 @@ export function RenewDialog({ policy, onClose, onRenewed }: {
           <TermFields v={v} numberRequired={false} errorFor={errorFor}
             set={(f, value) => { setV((prev) => ({ ...prev, [f]: value })); if (errors[f]) setErrors((prev) => ({ ...prev, [f]: undefined })); }}
             numberLabel="New policy number"
-            numberHelper={`Leave blank to keep ${term.policy_number}. A number used by another policy, now or earlier, is refused.`} />
+            numberHelper={`Leave blank to keep ${term.policy_number}. A number used by another policy, now or earlier, is refused.`}
+            startDateHelper={`Use YYYY-MM-DD (for example 2021-06-01). The new term must start after ${formatDate(term.start_date)}.`} />
           <TextField type="date" label="Renewal completed on" value={renewedOn} slotProps={{ inputLabel: { shrink: true } }}
             onChange={(e) => setRenewedOn(e.target.value)} error={!!serverFieldError(renew.error, "renewed_on")}
             helperText={serverFieldError(renew.error, "renewed_on") ?? "Leave blank for today. Used for on-time renewal reporting; cannot be in the future."} />
