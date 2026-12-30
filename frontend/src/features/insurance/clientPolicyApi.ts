@@ -268,6 +268,7 @@ export interface PremiumInstallmentSchedule {
   total_installments: number;
   pending_count: number;
   unverified_count: number;
+  unverified_total: string;
   paid_count: number;
   paid_total: string;
   due_total: string;
