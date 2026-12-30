@@ -985,7 +985,7 @@ class PremiumInstallmentPaidView(GenericAPIView):
         from ..models import PremiumInstallment
 
         if not scope.policies(request.user).filter(
-            premium_installments__pk=pk
+            current_term__premium_installments__pk=pk
         ).exists():
             raise InsurancePolicyNotFound()
         serializer = s.PremiumInstallmentPaymentSerializer(data=request.data)
