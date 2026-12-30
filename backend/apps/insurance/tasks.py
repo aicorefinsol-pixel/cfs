@@ -19,7 +19,14 @@ def run_renewal_schedule_task() -> dict:
     creates any missing item, assigns, replaces unavailable reviewers and escalates. It runs
     even if the renewal schedule fails, and its own failures are logged, not raised."""
     try:
-        return run_with_heartbeat(INSURANCE_RENEWAL_JOB, run_renewal_schedule)
+        result = run_with_heartbeat(INSURANCE_RENEWAL_JOB, run_renewal_schedule)
+        # Recurring premium dues are separate from expiry renewals. Schedule catch-up is
+        # idempotent, and reminders are deduplicated by instalment + schedule version + milestone.
+        from .premium_installments import ensure_current_policy_schedules, send_installment_reminders
+
+        result.update(ensure_current_policy_schedules())
+        result.update(send_installment_reminders())
+        return result
     finally:
         try:
             sweep()
