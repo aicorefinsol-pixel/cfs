@@ -12,6 +12,8 @@ from ..models import (
     ProspectConversion,
     ProspectEvent,
     ProspectStatus,
+    InsurancePolicyTerm,
+    PremiumInstallment,
 )
 
 
@@ -1187,3 +1189,66 @@ class FollowUpOverviewRowSerializer(serializers.Serializer):
     renewal_due_date = serializers.DateField(allow_null=True)
     case_status_label = serializers.CharField(allow_null=True)
     lead_status = serializers.CharField(required=False, allow_null=True)
+
+
+
+# --- Recurring premium instalments (30 Dec 2026) -----------------------------------------------
+
+
+class PremiumInstallmentSerializer(serializers.ModelSerializer):
+    status_label = serializers.CharField(source="get_status_display", read_only=True)
+    paid_by_name = serializers.SerializerMethodField()
+    is_overdue = serializers.SerializerMethodField()
+    days_until_due = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PremiumInstallment
+        fields = [
+            "id",
+            "sequence",
+            "due_date",
+            "amount_due",
+            "status",
+            "status_label",
+            "paid_on",
+            "payment_reference",
+            "payment_notes",
+            "paid_by_name",
+            "is_overdue",
+            "days_until_due",
+            "version",
+        ]
+        read_only_fields = fields
+
+    def get_paid_by_name(self, obj):
+        return _person(obj.paid_by)
+
+    def get_is_overdue(self, obj):
+        from django.utils import timezone
+
+        return obj.status == PremiumInstallment.Status.PENDING and obj.due_date < timezone.localdate()
+
+    def get_days_until_due(self, obj):
+        from django.utils import timezone
+
+        return (obj.due_date - timezone.localdate()).days
+
+
+class PremiumInstallmentScheduleSerializer(serializers.Serializer):
+    term_id = serializers.IntegerField(allow_null=True)
+    premium_frequency = serializers.CharField(allow_null=True)
+    annual_premium = serializers.DecimalField(max_digits=14, decimal_places=2, allow_null=True)
+    total_installments = serializers.IntegerField()
+    pending_count = serializers.IntegerField()
+    unverified_count = serializers.IntegerField()
+    paid_count = serializers.IntegerField()
+    paid_total = serializers.DecimalField(max_digits=14, decimal_places=2)
+    due_total = serializers.DecimalField(max_digits=14, decimal_places=2)
+    installments = PremiumInstallmentSerializer(many=True)
+
+
+class PremiumInstallmentPaymentSerializer(serializers.Serializer):
+    version = serializers.IntegerField(min_value=1)
+    paid_on = serializers.DateField(required=False, allow_null=True, default=None)
+    payment_reference = serializers.CharField(max_length=120, allow_blank=True, required=False, default="")
+    notes = serializers.CharField(max_length=1000, allow_blank=True, required=False, default="")
