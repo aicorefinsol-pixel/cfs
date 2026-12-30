@@ -1,9 +1,9 @@
 """Recurring insurance-premium instalment schedules, payment recording and reminders.
 
 This is deliberately separate from the policy-expiry renewal workflow:
-- the term's start_date is the first premium instalment / recurrence anchor;
+- the term's contractual renewal_date is the first recurring premium due date / recurrence anchor;
 - instalments repeat at the selected premium frequency up to (but not including) expiry_date;
-- the separate policy renewal_date continues to drive only the expiry-renewal workflow;
+- policy renewal cases and payment instalments share the same contractual due-date anchor, but record different work;
 - annual premium is split across the frequencies within each policy year;
 - historical dues created for existing records start UNVERIFIED, never assumed paid or unpaid;
 - reminders go only to the policy's responsible employee with valid Insurance access.
@@ -46,10 +46,10 @@ def _expected_rows(term: InsurancePolicyTerm) -> list[dict]:
         cycles_per_year = 1
     else:
         months = renewal_dates.cycle_months(frequency)
-        # Premium instalments begin with the insured term. Policy renewal_date is a
-        # separate expiry-renewal workflow anchor and must never shift instalment dates.
-        anchor = term.start_date
-        if months is None:
+        # The first recurring premium due date is explicit contract data. Never infer it
+        # from start_date or expiry_date for legacy terms where it was not recorded.
+        anchor = term.renewal_date
+        if months is None or anchor is None:
             return []
         cycles_per_year = 12 // months
         anchor_day = anchor.day
@@ -97,12 +97,16 @@ def ensure_term_schedule(term: InsurancePolicyTerm, *, actor=None) -> list[Premi
     # A schedule cannot silently move an already-paid instalment.
     for values in expected:
         row = by_sequence.get(values["sequence"])
-        if row and row.status == PremiumInstallment.Status.PAID and (
+        if row and row.status in (
+            PremiumInstallment.Status.PAID,
+            PremiumInstallment.Status.UNVERIFIED,
+        ) and (
             row.due_date != values["due_date"] or row.amount_due != values["amount_due"]
         ):
             raise InsuranceStateConflict(
-                "A premium schedule with recorded payments cannot be shifted. "
-                "Contact an Insurance Manager to review the policy history."
+                "A premium schedule with paid or unverified historical instalments cannot be "
+                "shifted. Verify those payments or contact an Insurance Manager to review the "
+                "policy history."
             )
 
     for values in expected:
