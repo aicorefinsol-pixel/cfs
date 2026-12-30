@@ -183,3 +183,29 @@ def test_unverified_installment_can_be_marked_paid_with_evidence(
     assert installment.status == PremiumInstallment.Status.PAID
     assert installment.paid_on == date(2021, 6, 1)
     assert installment.payment_reference == "BANK-REF-1001"
+
+def test_unverified_installment_requires_historical_payment_evidence(
+    manager_client, make_mgr_client, make_mgr_policy, frozen_today
+):
+    client = make_mgr_client(name="Payment Evidence Test", mobile="9876500013")
+    policy = make_mgr_policy(
+        client,
+        policy_number="INST-2021-03",
+        premium_frequency="ANNUAL",
+        premium_amount="24,000",
+        start_date="2021-06-01",
+        expiry_date="2033-06-01",
+    )
+    term = InsurancePolicyTerm.objects.get(pk=policy["current_term"]["id"])
+    installment = term.premium_installments.get(sequence=1)
+
+    response = manager_client.post(
+        f"/api/v1/insurance/premium-installments/{installment.pk}/paid/",
+        {"version": installment.version, "payment_reference": "", "notes": ""},
+        format="json",
+    )
+
+    assert response.status_code == 400, response.content
+    installment.refresh_from_db()
+    assert installment.status == PremiumInstallment.Status.UNVERIFIED
+
