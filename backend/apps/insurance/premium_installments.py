@@ -110,7 +110,7 @@ def ensure_term_schedule(term: InsurancePolicyTerm, *, actor=None) -> list[Premi
         if row is None:
             row = PremiumInstallment.objects.create(
                 term=term,
-                created_by=actor,
+                created_by=actor or term.created_by,
                 **values,
             )
             result.append(row)
@@ -199,7 +199,7 @@ def ensure_current_policy_schedules() -> dict:
     """Idempotent catch-up for current terms that existed before this feature."""
     term_ids = list(
         InsurancePolicy.objects.filter(
-            status__in=LIVE_POLICY_STATUSES,
+            status__in=(InsurancePolicy.Status.ACTIVE, InsurancePolicy.Status.LAPSED),
             current_term__isnull=False,
         ).values_list("current_term_id", flat=True)
     )
@@ -342,17 +342,20 @@ def _milestone(days: int) -> int | None:
 
 
 def _notify(recipient, title: str, body: str, dedup_key: str) -> bool:
-    try:
-        Notification.objects.create(
-            recipient=recipient,
-            kind=NotificationKind.INS_PREM_DUE,
-            title=title[:200],
-            body=body,
-            dedup_key=dedup_key[:120],
-        )
-        return True
-    except IntegrityError:
-        return False
+    before = Notification.objects.filter(dedup_key=dedup_key).exists()
+    Notification.objects.bulk_create(
+        [
+            Notification(
+                recipient=recipient,
+                kind=NotificationKind.INS_PREM_DUE,
+                title=title[:200],
+                body=body,
+                dedup_key=dedup_key[:120],
+            )
+        ],
+        ignore_conflicts=True,
+    )
+    return not before
 
 
 def send_installment_reminders(now=None) -> dict:
