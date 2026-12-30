@@ -1,8 +1,9 @@
 """Recurring insurance-premium instalment schedules, payment recording and reminders.
 
 This is deliberately separate from the policy-expiry renewal workflow:
-- the term's renewal_date is the contractual first instalment date / recurrence anchor;
+- the term's start_date is the first premium instalment / recurrence anchor;
 - instalments repeat at the selected premium frequency up to (but not including) expiry_date;
+- the separate policy renewal_date continues to drive only the expiry-renewal workflow;
 - annual premium is split across the frequencies within each policy year;
 - historical dues created for existing records start UNVERIFIED, never assumed paid or unpaid;
 - reminders go only to the policy's responsible employee with valid Insurance access.
@@ -46,10 +47,10 @@ def _expected_rows(term: InsurancePolicyTerm) -> list[dict]:
         cycles_per_year = 1
     else:
         months = renewal_dates.cycle_months(frequency)
-        anchor = term.renewal_date
-        # Do not invent a contractual date for converted / legacy policies whose first
-        # instalment date is not recorded. They can be configured by recording the date.
-        if months is None or anchor is None:
+        # Premium instalments begin with the insured term. Policy renewal_date is a
+        # separate expiry-renewal workflow anchor and must never shift instalment dates.
+        anchor = term.start_date
+        if months is None:
             return []
         cycles_per_year = 12 // months
         anchor_day = term.renewal_anchor_day or anchor.day
