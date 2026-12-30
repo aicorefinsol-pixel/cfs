@@ -175,19 +175,24 @@ export function PremiumInstallmentsPanel({ policyId }: { policyId: number }) {
             <TextField
               type="date"
               label="Payment received on"
+              required={selected?.status === "UNVERIFIED"}
               value={paidOn}
               onChange={(event) => setPaidOn(event.target.value)}
               slotProps={{ inputLabel: { shrink: true } }}
-              helperText="Leave blank to record today's date (IST)."
+              helperText={selected?.status === "UNVERIFIED"
+                ? "Required for historical payment verification."
+                : "Leave blank to record today's date (IST)."}
             />
             <TextField
               label="Receipt / transaction reference"
+              required={selected?.status === "UNVERIFIED" && !notes.trim()}
               value={reference}
               onChange={(event) => setReference(event.target.value)}
               inputProps={{ maxLength: 120 }}
             />
             <TextField
               label="Notes"
+              required={selected?.status === "UNVERIFIED" && !reference.trim()}
               value={notes}
               onChange={(event) => setNotes(event.target.value)}
               multiline
