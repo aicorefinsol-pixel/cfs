@@ -2,7 +2,7 @@
 
 This is deliberately separate from the policy-expiry renewal workflow:
 - the term's contractual renewal_date is the first recurring premium due date / recurrence anchor;
-- instalments repeat at the selected premium frequency up to (but not including) expiry_date;
+- instalments repeat at the selected premium frequency before expiry_date; when the first renewal_date equals expiry_date, that boundary date is included as the current term's renewal premium;
 - policy renewal cases and payment instalments share the same contractual due-date anchor, but record different work;
 - annual premium is split across the frequencies within each policy year;
 - historical dues created for existing records start UNVERIFIED, never assumed paid or unpaid;
@@ -40,7 +40,11 @@ REMINDER_MILESTONES = (30, 15, 7, 1, 0)
 
 
 def _expected_rows(term: InsurancePolicyTerm) -> list[dict]:
-    """Build the deterministic recurrence. The expiry boundary is exclusive."""
+    """Build the recurrence, including expiry only when it is the first due date.
+
+    This captures policies where the contractual Renewal Date is the term's expiry date,
+    without adding a 61st payment to a multi-year monthly schedule whose anchor is the start.
+    """
     frequency = term.premium_frequency
     if frequency == InsurancePolicyTerm.Frequency.SINGLE:
         due_dates = [term.start_date]
@@ -59,6 +63,11 @@ def _expected_rows(term: InsurancePolicyTerm) -> list[dict]:
         while due < term.expiry_date:
             due_dates.append(due)
             due = renewal_dates.add_months(due, months, anchor_day)
+        # A common one-year policy stores Renewal Date == Expiry Date: that is the
+        # current term's renewal premium due. Include it only when it is the first
+        # scheduled date; later recurrence hits at expiry belong to the next term.
+        if not due_dates and anchor == term.expiry_date:
+            due_dates.append(anchor)
 
     annual = Decimal(term.premium_amount).quantize(CENT, rounding=ROUND_HALF_UP)
     base = (annual / Decimal(cycles_per_year)).quantize(CENT, rounding=ROUND_HALF_UP)
