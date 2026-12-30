@@ -949,7 +949,6 @@ class InsurancePolicyInstallmentsView(GenericAPIView):
         summary="Current term premium instalment schedule",
     )
     def get(self, request, pk):
-        _policy(request.user, pk)
         term, rows = premium_installments.schedule_for_policy(request.user, pk)
         from decimal import Decimal
 
@@ -963,6 +962,7 @@ class InsurancePolicyInstallmentsView(GenericAPIView):
             "total_installments": len(rows),
             "pending_count": len(pending),
             "unverified_count": len(unverified),
+            "unverified_total": sum((row.amount_due for row in unverified), Decimal("0.00")),
             "paid_count": len(paid),
             "paid_total": sum((row.amount_due for row in paid), Decimal("0.00")),
             "due_total": sum((row.amount_due for row in pending), Decimal("0.00")),
