@@ -242,6 +242,45 @@ export interface RenewalSummary {
   renewed_count: number;
 }
 
+
+export type PremiumInstallmentStatus = "PENDING" | "UNVERIFIED" | "PAID" | "VOID";
+
+export interface PremiumInstallment {
+  id: number;
+  sequence: number;
+  due_date: string;
+  amount_due: string;
+  status: PremiumInstallmentStatus;
+  status_label: string;
+  paid_on: string | null;
+  payment_reference: string;
+  payment_notes: string;
+  paid_by_name: string | null;
+  is_overdue: boolean;
+  days_until_due: number;
+  version: number;
+}
+
+export interface PremiumInstallmentSchedule {
+  term_id: number | null;
+  premium_frequency: PremiumFrequency | null;
+  annual_premium: string | null;
+  total_installments: number;
+  pending_count: number;
+  unverified_count: number;
+  paid_count: number;
+  paid_total: string;
+  due_total: string;
+  installments: PremiumInstallment[];
+}
+
+export interface PremiumInstallmentPaymentInput {
+  version: number;
+  paid_on?: string | null;
+  payment_reference?: string;
+  notes?: string;
+}
+
 // --- calls (the 16 endpoints) ---------------------------------------------------------------
 
 export const insuranceCompanyApi = {
@@ -286,6 +325,10 @@ export const insurancePolicyApi = {
   update: (id: number, input: InsurancePolicyUpdateInput) =>
     api<InsurancePolicyDetail>(`/insurance/policies/${id}/`, { method: "PATCH", body: input }),
   history: (id: number) => api<InsuranceHistoryRow[]>(`/insurance/policies/${id}/history/`),
+  installments: (id: number) =>
+    api<PremiumInstallmentSchedule>(`/insurance/policies/${id}/installments/`),
+  markInstallmentPaid: (id: number, input: PremiumInstallmentPaymentInput) =>
+    api<PremiumInstallment>(`/insurance/premium-installments/${id}/paid/`, { method: "POST", body: input }),
   renew: (id: number, input: InsurancePolicyRenewInput) =>
     api<InsurancePolicyDetail>(`/insurance/policies/${id}/renew/`, { method: "POST", body: input }),
   /** Record or correct the renewal date of the current term (start and expiry are untouched). */
