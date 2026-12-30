@@ -982,8 +982,6 @@ class PremiumInstallmentPaidView(GenericAPIView):
         summary="Record a premium instalment payment",
     )
     def post(self, request, pk):
-        from ..models import PremiumInstallment
-
         if not scope.policies(request.user).filter(
             current_term__premium_installments__pk=pk
         ).exists():
