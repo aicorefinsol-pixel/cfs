@@ -45,6 +45,9 @@ class Command(BaseCommand):
             self.stdout.write("Dry run only: nothing written. Re-run with --apply to backfill.")
             return
 
+        from apps.recurring.generator import scheduler_user
+
+        actor = scheduler_user()
         created = 0
         for term_id in work:
             with transaction.atomic():
@@ -52,7 +55,7 @@ class Command(BaseCommand):
                     "policy", "created_by"
                 ).get(pk=term_id)
                 before = term.premium_installments.count()
-                rows = premium_installments.ensure_term_schedule(term, actor=term.created_by)
+                rows = premium_installments.ensure_term_schedule(term, actor=actor)
                 created += max(0, len(rows) - before)
 
         self.stdout.write(self.style.SUCCESS(f"Created {created} instalment row(s)."))
