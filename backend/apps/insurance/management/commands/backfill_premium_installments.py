@@ -1,8 +1,10 @@
 """Backfill recurring premium instalment schedules for existing insurance policy terms.
 
 Dry run by default. Historical unpaid dues are created as UNVERIFIED, never assumed paid.
-Terms are generated from start_date + premium_frequency; terms with missing or incorrect policy
-dates are not guessed. Existing paid rows and schedule history are preserved.
+Terms are generated from the contractual renewal_date + premium_frequency; a first due date
+equal to expiry_date is included, while later recurrence dates at expiry belong to the next term.
+Terms with missing or incorrect policy dates are not guessed. Existing paid rows and schedule
+history are preserved.
 """
 
 from django.core.management.base import BaseCommand
