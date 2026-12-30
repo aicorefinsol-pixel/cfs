@@ -1096,9 +1096,7 @@ def set_renewal_date(
     term.renewal_anchor_day = new.day
     term.renewal_date_basis = renewal_dates.BASIS_ENTERED
     term.save(update_fields=["renewal_date", "renewal_anchor_day", "renewal_date_basis"])
-    from .premium_installments import ensure_term_schedule
-
-    ensure_term_schedule(term, actor=actor)
+    # Policy expiry-renewal date is independent of the premium frequency schedule.
     policy.version += 1
     policy.updated_by = actor
     policy.save(update_fields=["version", "updated_by", "updated_at"])
