@@ -1464,3 +1464,142 @@ ContactOutcome = InsuranceContact.ContactOutcome
 FollowUpStatus = InsuranceFollowUp.Status
 PolicyStatus = InsurancePolicy.Status
 CallOutcome = InsuranceClientCall.Outcome
+
+# ---------------------------------------------------------------------------
+# Recurring premium installments (30 Dec 2026): separate from policy renewals.
+# ---------------------------------------------------------------------------
+
+
+class PremiumInstallment(models.Model):
+    """One premium payment due within a policy term. Paid evidence is immutable."""
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending"
+        UNVERIFIED = "UNVERIFIED", "Legacy payment needs verification"
+        PAID = "PAID", "Paid"
+        VOID = "VOID", "Void"
+
+    term = models.ForeignKey(
+        InsurancePolicyTerm,
+        on_delete=models.PROTECT,
+        related_name="premium_installments",
+    )
+    sequence = models.PositiveIntegerField()
+    due_date = models.DateField()
+    amount_due = models.DecimalField(max_digits=14, decimal_places=2)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    paid_on = models.DateField(null=True, blank=True)
+    payment_reference = models.CharField(max_length=120, blank=True, default="")
+    payment_notes = models.TextField(blank=True, default="")
+    paid_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    version = models.PositiveIntegerField(default=1)
+    schedule_version = models.PositiveIntegerField(default=1)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "insurance_premium_installment"
+        ordering = ["term_id", "sequence"]
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=["term", "sequence"],
+                name="ins_prem_inst_term_seq_uniq",
+            ),
+            models.CheckConstraint(
+                condition=Q(amount_due__gte=0),
+                name="ins_prem_inst_amount_nonneg",
+            ),
+            models.CheckConstraint(
+                condition=Q(status__in=["PENDING", "UNVERIFIED", "PAID", "VOID"]),
+                name="ins_prem_inst_status_chk",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(status="PAID", paid_on__isnull=False, paid_by__isnull=False)
+                    | (~Q(status="PAID") & Q(paid_on__isnull=True) & Q(paid_by__isnull=True))
+                ),
+                name="ins_prem_inst_paid_evidence_chk",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["status", "due_date", "id"],
+                name="ins_prem_inst_due_idx",
+            ),
+            models.Index(
+                fields=["term", "status"],
+                name="ins_prem_inst_term_status_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Premium instalment {self.sequence} for term {self.term_id}"
+
+
+class PremiumInstallmentReminder(models.Model):
+    """Idempotency ledger for each due-date milestone and schedule version."""
+
+    class Outcome(models.TextChoices):
+        SENT = "SENT", "Sent"
+        SKIPPED = "SKIPPED", "Skipped"
+
+    installment = models.ForeignKey(
+        PremiumInstallment,
+        on_delete=models.PROTECT,
+        related_name="reminders",
+    )
+    milestone = models.PositiveSmallIntegerField()
+    schedule_version = models.PositiveIntegerField(default=1)
+    outcome = models.CharField(max_length=8, choices=Outcome.choices)
+    detail = models.CharField(max_length=200, blank=True, default="")
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "insurance_premium_installment_reminder"
+        ordering = ["installment_id", "-milestone"]
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=["installment", "milestone", "schedule_version"],
+                name="ins_prem_reminder_inst_ms_ver_uniq",
+            ),
+            models.CheckConstraint(
+                condition=Q(milestone__in=[30, 15, 7, 1, 0]),
+                name="ins_prem_reminder_milestone_chk",
+            ),
+            models.CheckConstraint(
+                condition=Q(outcome__in=["SENT", "SKIPPED"]),
+                name="ins_prem_reminder_outcome_chk",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["milestone", "created_at"],
+                name="ins_prem_reminder_ms_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Premium reminder {self.milestone}d for instalment {self.installment_id}"
+
