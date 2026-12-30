@@ -173,6 +173,7 @@ def test_unverified_installment_can_be_marked_paid_with_evidence(
         premium_amount="24,000",
         start_date="2021-06-01",
         expiry_date="2033-06-01",
+        renewal_date="2021-06-01",
     )
     term = InsurancePolicyTerm.objects.get(pk=policy["current_term"]["id"])
     installment = term.premium_installments.get(sequence=1)
@@ -205,6 +206,7 @@ def test_unverified_installment_requires_historical_payment_evidence(
         premium_amount="24,000",
         start_date="2021-06-01",
         expiry_date="2033-06-01",
+        renewal_date="2021-06-01",
     )
     term = InsurancePolicyTerm.objects.get(pk=policy["current_term"]["id"])
     installment = term.premium_installments.get(sequence=1)
