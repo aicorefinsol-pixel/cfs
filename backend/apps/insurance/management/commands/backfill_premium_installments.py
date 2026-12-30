@@ -54,8 +54,10 @@ class Command(BaseCommand):
                 term = InsurancePolicyTerm.objects.select_for_update().select_related(
                     "policy", "created_by"
                 ).get(pk=term_id)
-                before = term.premium_installments.count()
+                before_sequences = set(
+                    term.premium_installments.values_list("sequence", flat=True)
+                )
                 rows = premium_installments.ensure_term_schedule(term, actor=actor)
-                created += max(0, len(rows) - before)
+                created += sum(row.sequence not in before_sequences for row in rows)
 
         self.stdout.write(self.style.SUCCESS(f"Created {created} instalment row(s)."))
