@@ -46,10 +46,10 @@ def _expected_rows(term: InsurancePolicyTerm) -> list[dict]:
         cycles_per_year = 1
     else:
         months = renewal_dates.cycle_months(frequency)
-        anchor = term.renewal_date or term.start_date
-        # Recurring premiums normally begin at inception. Existing recurring policies may
-        # still need an explicit renewal date if their original contract is not recorded.
-        if months is None:
+        anchor = term.renewal_date
+        # Do not invent a contractual date for converted / legacy policies whose first
+        # instalment date is not recorded. They can be configured by recording the date.
+        if months is None or anchor is None:
             return []
         cycles_per_year = 12 // months
         anchor_day = term.renewal_anchor_day or anchor.day
@@ -338,7 +338,7 @@ def _milestone(days: int) -> int | None:
     if days < 0 or days > REMINDER_MILESTONES[0]:
         return None
     reached = [milestone for milestone in REMINDER_MILESTONES if days <= milestone]
-    return max(reached) if reached else None
+    return min(reached) if reached else None
 
 
 def _notify(recipient, title: str, body: str, dedup_key: str) -> bool:
@@ -361,6 +361,7 @@ def send_installment_reminders(now=None) -> dict:
     today = timezone.localdate()
     candidates = PremiumInstallment.objects.filter(
         status=PremiumInstallment.Status.PENDING,
+        due_date__gte=today,
         due_date__lte=today + timedelta(days=REMINDER_MILESTONES[0]),
         term__policy__status=InsurancePolicy.Status.ACTIVE,
         term__policy__current_term_id=F("term_id"),
