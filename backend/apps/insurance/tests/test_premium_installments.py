@@ -3,8 +3,12 @@ from decimal import Decimal
 
 import pytest
 
-from apps.insurance.models import InsurancePolicyTerm
-from apps.insurance.premium_installments import _expected_rows, _milestone
+from apps.insurance import premium_installments
+from apps.insurance.models import InsurancePolicyTerm, PremiumInstallment
+
+from .cov_a_support import make_mgr_client, make_mgr_policy
+
+pytestmark = pytest.mark.django_db
 
 
 def _term(frequency, *, start, expiry, amount="12000.00", renewal=None, anchor=None):
@@ -34,7 +38,7 @@ def test_twelve_year_term_generates_every_frequency_installment(frequency, expec
         expiry="2033-06-01",
         amount="12000.00",
     )
-    rows = _expected_rows(term)
+    rows = premium_installments._expected_rows(term)
 
     assert len(rows) == expected_count
     assert rows[0]["due_date"] == date(2021, 6, 1)
@@ -48,8 +52,7 @@ def test_single_premium_generates_one_payment_at_term_start():
         expiry="2033-06-01",
         amount="24000.00",
     )
-
-    rows = _expected_rows(term)
+    rows = premium_installments._expected_rows(term)
 
     assert len(rows) == 1
     assert rows[0]["due_date"] == date(2021, 6, 1)
@@ -64,8 +67,7 @@ def test_monthly_anchor_does_not_drift_after_february():
         amount="1200.00",
         anchor=31,
     )
-
-    rows = _expected_rows(term)
+    rows = premium_installments._expected_rows(term)
 
     assert [row["due_date"] for row in rows] == [
         date(2025, 1, 31),
@@ -83,15 +85,14 @@ def test_monthly_installments_reconcile_rounding_to_annual_total():
         expiry="2027-01-01",
         amount="100.00",
     )
-
-    rows = _expected_rows(term)
+    rows = premium_installments._expected_rows(term)
 
     assert len(rows) == 12
     assert sum((row["amount_due"] for row in rows), Decimal("0.00")) == Decimal("100.00")
     assert rows[-1]["amount_due"] == Decimal("8.37")
 
 
-def test_renewal_date_does_not_shift_premium_installments():
+def test_policy_renewal_date_does_not_shift_premium_installments():
     without_renewal_date = _term(
         InsurancePolicyTerm.Frequency.ANNUAL,
         start="2021-06-01",
@@ -105,9 +106,8 @@ def test_renewal_date_does_not_shift_premium_installments():
         amount="10000.00",
         renewal="2022-06-01",
     )
-
-    first = _expected_rows(without_renewal_date)
-    second = _expected_rows(with_renewal_date)
+    first = premium_installments._expected_rows(without_renewal_date)
+    second = premium_installments._expected_rows(with_renewal_date)
 
     assert [row["due_date"] for row in first] == [row["due_date"] for row in second]
     assert len(first) == 4
@@ -116,7 +116,70 @@ def test_renewal_date_does_not_shift_premium_installments():
 
 @pytest.mark.parametrize(
     ("days", "expected"),
-    [(30, 30), (29, 30), (15, 15), (14, 15), (7, 7), (6, 7), (1, 1), (0, 0), (-1, None), (31, None)],
+    [
+        (30, 30), (29, 30), (15, 15), (14, 15), (7, 7),
+        (6, 7), (1, 1), (0, 0), (-1, None), (31, None),
+    ],
 )
 def test_installment_reminder_chooses_next_reached_milestone(days, expected):
-    assert _milestone(days) == expected
+    assert premium_installments._milestone(days) == expected
+
+
+def test_created_policy_gets_idempotent_schedule_and_past_rows_need_verification(
+    manager_client, make_mgr_client, make_mgr_policy, ins_manager, frozen_today
+):
+    client = make_mgr_client(name="Instalment Test", mobile="9876500011")
+    policy = make_mgr_policy(
+        client,
+        policy_number="INST-2021-01",
+        premium_frequency="ANNUAL",
+        premium_amount="24,000",
+        start_date="2021-06-01",
+        expiry_date="2033-06-01",
+    )
+    term = InsurancePolicyTerm.objects.get(pk=policy["current_term"]["id"])
+
+    assert term.premium_installments.count() == 12
+    assert term.premium_installments.filter(status=PremiumInstallment.Status.UNVERIFIED).count() == 6
+    assert term.premium_installments.filter(status=PremiumInstallment.Status.PENDING).count() == 6
+
+    premium_installments.ensure_term_schedule(term, actor=ins_manager)
+    assert term.premium_installments.count() == 12
+
+    response = manager_client.get(f"/api/v1/insurance/policies/{policy['id']}/installments/")
+    assert response.status_code == 200, response.content
+    assert response.json()["total_installments"] == 12
+    assert response.json()["unverified_count"] == 6
+
+
+def test_unverified_installment_can_be_marked_paid_with_evidence(
+    manager_client, make_mgr_client, make_mgr_policy, frozen_today
+):
+    client = make_mgr_client(name="Payment Test", mobile="9876500012")
+    policy = make_mgr_policy(
+        client,
+        policy_number="INST-2021-02",
+        premium_frequency="ANNUAL",
+        premium_amount="24,000",
+        start_date="2021-06-01",
+        expiry_date="2033-06-01",
+    )
+    term = InsurancePolicyTerm.objects.get(pk=policy["current_term"]["id"])
+    installment = term.premium_installments.get(sequence=1)
+
+    response = manager_client.post(
+        f"/api/v1/insurance/premium-installments/{installment.pk}/paid/",
+        {
+            "version": installment.version,
+            "paid_on": "2021-06-01",
+            "payment_reference": "BANK-REF-1001",
+            "notes": "Verified against bank statement",
+        },
+        format="json",
+    )
+
+    assert response.status_code == 200, response.content
+    installment.refresh_from_db()
+    assert installment.status == PremiumInstallment.Status.PAID
+    assert installment.paid_on == date(2021, 6, 1)
+    assert installment.payment_reference == "BANK-REF-1001"
