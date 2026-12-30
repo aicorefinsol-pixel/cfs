@@ -304,6 +304,16 @@ def mark_installment_paid(
         raise FieldValidationError(fields={"payment_reference": ["At most 120 characters."]})
     if len(note) > 1000:
         raise FieldValidationError(fields={"notes": ["At most 1000 characters."]})
+    if row.status == PremiumInstallment.Status.UNVERIFIED:
+        evidence_errors = {}
+        if paid_on in (None, ""):
+            evidence_errors["paid_on"] = ["Enter the actual historical payment date to verify this instalment."]
+        if not reference and not note:
+            evidence_errors["payment_reference"] = [
+                "Enter a receipt / transaction reference or a verification note for historical payments."
+            ]
+        if evidence_errors:
+            raise FieldValidationError(fields=evidence_errors)
 
     row.status = PremiumInstallment.Status.PAID
     row.paid_on = _paid_date(paid_on, row.term)
