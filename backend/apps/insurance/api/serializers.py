@@ -8,12 +8,12 @@ from ..models import (
     InsuranceContact,
     InsuranceFollowUp,
     InsuranceOption,
+    InsurancePolicyTerm,
+    PremiumInstallment,
     Prospect,
     ProspectConversion,
     ProspectEvent,
     ProspectStatus,
-    InsurancePolicyTerm,
-    PremiumInstallment,
 )
 
 
@@ -1241,6 +1241,7 @@ class PremiumInstallmentScheduleSerializer(serializers.Serializer):
     total_installments = serializers.IntegerField()
     pending_count = serializers.IntegerField()
     unverified_count = serializers.IntegerField()
+    unverified_total = serializers.DecimalField(max_digits=14, decimal_places=2)
     paid_count = serializers.IntegerField()
     paid_total = serializers.DecimalField(max_digits=14, decimal_places=2)
     due_total = serializers.DecimalField(max_digits=14, decimal_places=2)
