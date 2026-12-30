@@ -949,7 +949,7 @@ class InsurancePolicyInstallmentsView(GenericAPIView):
         summary="Current term premium instalment schedule",
     )
     def get(self, request, pk):
-        policy = _policy(request.user, pk)
+        _policy(request.user, pk)
         term, rows = premium_installments.schedule_for_policy(request.user, pk)
         from decimal import Decimal
 
