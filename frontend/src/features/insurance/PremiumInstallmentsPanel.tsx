@@ -103,7 +103,7 @@ export function PremiumInstallmentsPanel({ policyId }: { policyId: number }) {
               </Box>
               <Box>
                 <Typography variant="caption" color="text.secondary">Needs verification</Typography>
-                <Typography variant="h5">{schedule.data.unverified_count}</Typography>
+                <Typography variant="h5">{schedule.data.unverified_count} · {formatAmount(schedule.data.unverified_total)}</Typography>
               </Box>
             </Stack>
 
