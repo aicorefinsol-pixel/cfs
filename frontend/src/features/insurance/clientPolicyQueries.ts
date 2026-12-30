@@ -16,6 +16,7 @@ import {
   type InsurancePolicyInput,
   type InsurancePolicyRenewInput,
   type InsurancePolicyUpdateInput,
+  type PremiumInstallmentPaymentInput,
   type PolicyAction,
   type RenewalDecision,
   type BusinessReceiptCorrection,
@@ -35,6 +36,7 @@ export const clientPolicyKeys = {
   policyList: (f: InsurancePolicyFilters) => ["insurance", "policies", "list", f] as const,
   policy: (id: number) => ["insurance", "policies", "detail", id] as const,
   policyHistory: (id: number) => ["insurance", "policies", "history", id] as const,
+  policyInstallments: (id: number) => ["insurance", "policies", "installments", id] as const,
   renewals: ["insurance", "renewals"] as const,
   rmBusiness: (f: RmBusinessFilters) => ["insurance", "rm-business", f] as const,
   receipts: (clientId: number) => ["insurance", "clients", "receipts", clientId] as const,
@@ -216,6 +218,25 @@ export const useInsurancePolicyHistory = (id: number) =>
     queryFn: () => insurancePolicyApi.history(id),
     enabled: validId(id),
   });
+
+export const usePremiumInstallments = (id: number) =>
+  useQuery({
+    queryKey: clientPolicyKeys.policyInstallments(id),
+    queryFn: () => insurancePolicyApi.installments(id),
+    enabled: validId(id),
+  });
+
+export function useMarkPremiumInstallmentPaid(policyId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ installmentId, input }: { installmentId: number; input: PremiumInstallmentPaymentInput }) =>
+      insurancePolicyApi.markInstallmentPaid(installmentId, input),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: clientPolicyKeys.policyInstallments(policyId) });
+      void qc.invalidateQueries({ queryKey: clientPolicyKeys.policyHistory(policyId) });
+    },
+  });
+}
 
 /** After any policy write: policy detail, lists, history, renewal counts and the client's
  * active-policy count all refresh. */
