@@ -245,3 +245,79 @@ def test_a_positive_target_is_accepted():
 def test_shape_problems_stop_completeness_checks_from_running():
     problems = activation(params_with([]), target=None)
     assert joined(problems) == "outcome_rules must be an object keyed by call-outcome code."
+
+
+# --- HR H05 parameters on a combined multi-metric line -----------------------------------------
+
+H05_PARAMS = {"definition_version": 1, "monthly_target": 12, "min_attendees": 10}
+H05_COMPONENTS = [
+    p0.metric_component("HR_H05"),
+    p0.metric_component("HR_H01"),
+    p0.metric_component("HR_H02"),
+    p0.metric_component("HR_H06"),
+    p0.metric_component("HR_H03"),
+    p0.metric_component("HR_H07"),
+    p0.metric_component("HR_H04"),
+]
+
+
+def test_h05_params_resolve_to_the_unique_h05_component_on_a_multi_metric_line():
+    assert mp.metric_component(H05_COMPONENTS, H05_PARAMS).metric_code == "HR_H05"
+    assert activation(H05_PARAMS, components=H05_COMPONENTS) == []
+    assert integrity(H05_PARAMS, components=H05_COMPONENTS) == []
+
+
+def test_incomplete_h05_params_still_resolve_and_report_missing_fields():
+    params = {"definition_version": 1}
+    problems = joined(activation(params, components=H05_COMPONENTS))
+    assert "monthly_target is required" in problems
+    assert "min_attendees is required" in problems
+    # Draft integrity is shape-only; completeness is checked when activating.
+    assert integrity(params, components=H05_COMPONENTS) == []
+
+
+@pytest.mark.parametrize(
+    "components",
+    [
+        H05_COMPONENTS[1:],  # the H05 metric is absent
+        [p0.metric_component("HR_H05"), p0.metric_component("HR_H05"), p0.metric_component("HR_H01")],
+    ],
+)
+def test_multi_metric_h05_params_fail_closed_without_one_unique_h05_component(components):
+    problems = activation(H05_PARAMS, components=components)
+    assert "exactly one system-metric component" in joined(problems)
+
+
+def test_r08_params_still_select_the_r08_metric_when_other_metrics_share_the_line():
+    components = [
+        p0.metric_component("HR_H05"),
+        p0.metric_component("RM_R08"),
+        p0.metric_component("HR_H01"),
+    ]
+    params = params_with(p0.synthetic_rules(stamped=True))
+    assert mp.metric_component(components, params).metric_code == "RM_R08"
+    assert activation(params, components=components) == []
+
+
+def test_h05_multi_metric_line_digest_uses_the_h05_metric_code():
+    from types import SimpleNamespace
+
+    target = Decimal("95")
+    line = SimpleNamespace(
+        pk=701,
+        kpi=SimpleNamespace(code="HR_BUSINESS_CONTRIBUTION"),
+        metric_params=H05_PARAMS,
+        target_value=target,
+        target_basis="PER_MONTH",
+        components=SimpleNamespace(all=lambda: H05_COMPONENTS),
+    )
+    per_line, manifest, digest = mp.compute_digests([line])
+    expected = mp.line_digest(
+        metric_code="HR_H05",
+        metric_params=H05_PARAMS,
+        target_value=target,
+        target_basis="PER_MONTH",
+    )
+    assert per_line == {701: expected}
+    assert manifest == {"HR_BUSINESS_CONTRIBUTION": expected}
+    assert digest == mp.plan_digest(manifest)
