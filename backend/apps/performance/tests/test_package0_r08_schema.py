@@ -280,7 +280,11 @@ def test_incomplete_h05_params_still_resolve_and_report_missing_fields():
     "components",
     [
         H05_COMPONENTS[1:],  # the H05 metric is absent
-        [p0.metric_component("HR_H05"), p0.metric_component("HR_H05"), p0.metric_component("HR_H01")],
+        [
+            p0.metric_component("HR_H05"),
+            p0.metric_component("HR_H05"),
+            p0.metric_component("HR_H01"),
+        ],
     ],
 )
 def test_multi_metric_h05_params_fail_closed_without_one_unique_h05_component(components):
