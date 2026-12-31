@@ -966,11 +966,11 @@ def renew_policy(*, actor, policy_id: int, version: int, data: dict) -> Insuranc
     case = renewal_services.case_before_renewal(actor=actor, term=old)
     renewed_on = _renewed_on(data.get("renewed_on"), old)
     term_data = _term_input(data, number_default=old.policy_number)
-    if term_data["start_date"] <= old.start_date:  # D-A: no backdated chain
+    if term_data["start_date"] < old.start_date:  # D-A: no backdated chain
         raise FieldValidationError(
             fields={
                 "start_date": [
-                    f"The renewal must start after the current term's start date "
+                    f"The renewal must not start before the current term's start date "
                     f"({old.start_date.isoformat()})."
                 ]
             }

@@ -56,8 +56,8 @@ function yearEnd(start: string): string {
 
 export function validateRenewal(v: TermValues, currentStart: string): Partial<Record<keyof TermValues, string>> {
   const errors = validateTerm(v, { numberRequired: false });
-  if (!errors.start_date && v.start_date <= currentStart) {
-    errors.start_date = `The renewal must start after the current term's start date (${formatDate(currentStart)}).`;
+  if (!errors.start_date && v.start_date < currentStart) {
+    errors.start_date = `The renewal must not start before the current term's start date (${formatDate(currentStart)}).`;
   }
   return errors;
 }

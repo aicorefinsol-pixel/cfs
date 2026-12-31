@@ -142,28 +142,75 @@ describe("Insurance policy: detail, renewal, lifecycle, edit", () => {
     expect(screen.getByRole("link", { name: "Star partner" })).toHaveAttribute("href", "https://partners.example.com");
   });
 
-  it("renews with a blank number (kept), checks the start date, and adds the new term", async () => {
+  it("renews with a blank number (kept), rejects backdated dates, and allows the same period", async () => {
     const seen: Captured[] = [];
     const record = capture(seen);
-    const after = policyWith({ version: 4 }, { id: 102, sequence: 2, start_date: "2027-01-01", expiry_date: "2027-12-31" });
-    server.use(...policyHandlers(policyWith()), http.post("*/api/v1/insurance/policies/40/renew/", async (info) => { await record(info); return HttpResponse.json(after); }));
+
+    const after = policyWith(
+      { version: 4 },
+      {
+        id: 102,
+        sequence: 2,
+        start_date: "2026-01-01",
+        expiry_date: "2026-12-31",
+      },
+    );
+
+    server.use(
+      ...policyHandlers(policyWith()),
+      http.post(
+        "*/api/v1/insurance/policies/40/renew/",
+        async (info) => {
+          await record(info);
+          return HttpResponse.json(after);
+        },
+      ),
+    );
+
     renderApp("/insurance/policies/40");
     await userEvent.click(await screen.findByRole("button", { name: "Renew" }));
-    const dialog = await screen.findByRole("dialog", { name: "Renew policy SH/2026/0001" });
-    expect(dialog).toHaveTextContent("Renewing adds term #2. Term #1 (01 Jan 2026 to 31 Dec 2026) is kept unchanged.");
-    expect(within(dialog).getByLabelText(/^Start date/)).toHaveValue("2027-01-01");
-    expect(within(dialog).getByLabelText(/^Expiry date/)).toHaveValue("2027-12-31");
-    setDate(within(dialog).getByLabelText(/^Start date/), "2026-01-01");
-    await userEvent.type(within(dialog).getByLabelText(/^Annual total premium/), "26,500");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Renew policy" }));
-    expect(await within(dialog).findByText(/must start after the current term's start date \(01 Jan 2026\)/)).toBeInTheDocument();
+
+    const dialog = await screen.findByRole("dialog", {
+      name: "Renew policy SH/2026/0001",
+    });
+
+    expect(dialog).toHaveTextContent(
+      "Renewing adds term #2. Term #1 (01 Jan 2026 to 31 Dec 2026) is kept unchanged.",
+    );
+
+    setDate(within(dialog).getByLabelText(/^Start date/), "2025-12-31");
+    await userEvent.type(
+      within(dialog).getByLabelText(/^Annual total premium/),
+      "26,500",
+    );
+
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Renew policy" }),
+    );
+
+    expect(
+      await within(dialog).findByText(
+        /must not start before the current term's start date \(01 Jan 2026\)/,
+      ),
+    ).toBeInTheDocument();
     expect(seen).toHaveLength(0);
-    setDate(within(dialog).getByLabelText(/^Start date/), "2027-01-01");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Renew policy" }));
+
+    setDate(within(dialog).getByLabelText(/^Start date/), "2026-01-01");
+    setDate(within(dialog).getByLabelText(/^Expiry date/), "2026-12-31");
+
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Renew policy" }),
+    );
+
     expect(await screen.findByText("Renewed: term #2 added.")).toBeInTheDocument();
+
     expect(seen[0].body).toEqual({
-      version: 3, premium_amount: "26,500", premium_frequency: "ANNUAL", sum_insured: "5,00,000",
-      start_date: "2027-01-01", expiry_date: "2027-12-31",
+      version: 3,
+      premium_amount: "26,500",
+      premium_frequency: "ANNUAL",
+      sum_insured: "5,00,000",
+      start_date: "2026-01-01",
+      expiry_date: "2026-12-31",
     });
   });
 
