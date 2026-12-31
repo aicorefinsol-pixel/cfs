@@ -414,12 +414,35 @@ def carry_for_clone(params) -> dict:
 # --- validation of a loaded line ---------------------------------------------------------------
 
 
-def metric_component(components):
-    """The one METRIC component of a line, or None."""
+def metric_component(components, metric_params=None):
+    """Resolve the METRIC component that owns these parameters, or None if ambiguous.
+
+    Most parameterised lines still have exactly one METRIC component. A combined HR KPI line may
+    have several; its H05 parameters belong specifically to its unique HR_H05 component. R08
+    outcome rules similarly identify their RM_R08 component. We never guess when the matching
+    metric is absent or duplicated.
+    """
     from .models import ComponentSource
 
     metrics = [c for c in components if c.source_type == ComponentSource.METRIC]
-    return metrics[0] if len(metrics) == 1 else None
+    if len(metrics) == 1:
+        return metrics[0]
+    if not isinstance(metric_params, dict):
+        return None
+
+    params = set(metric_params) - {VERSION_KEY}
+    if "outcome_rules" in params:
+        metric_code = "RM_R08"
+    elif any(c.metric_code == "HR_H05" for c in metrics):
+        # H05 settings may be incomplete while the line is being edited (including a draft that
+        # currently contains only definition_version). Resolve them to H05 so the schema can
+        # report the missing required fields instead of rejecting the other metrics on the line.
+        metric_code = "HR_H05"
+    else:
+        metric_code = None
+
+    matches = [c for c in metrics if c.metric_code == metric_code]
+    return matches[0] if len(matches) == 1 else None
 
 
 def _line_problems(line, components, *, complete: bool) -> list[str]:
@@ -428,7 +451,7 @@ def _line_problems(line, components, *, complete: bool) -> list[str]:
     problems, version, params = _structure(line.metric_params)
     if problems:
         return problems
-    component = metric_component(components)
+    component = metric_component(components, line.metric_params)
     if component is None:
         return ["Parameters need exactly one system-metric component on the line."]
     schema = schema_for(component.metric_code, version)
@@ -462,7 +485,7 @@ def compute_digests(lines) -> tuple[dict, dict, str]:
     for line in lines:
         if not line.metric_params:
             continue
-        component = metric_component(line.components.all())
+        component = metric_component(line.components.all(), line.metric_params)
         if component is None:
             raise ValueError(f"{line.kpi.code}: parameters need one system-metric component.")
         digest = line_digest(
