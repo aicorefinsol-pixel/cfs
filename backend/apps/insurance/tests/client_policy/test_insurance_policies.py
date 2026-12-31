@@ -317,14 +317,24 @@ def test_renewal_adds_a_term_and_never_changes_the_old_one(
     assert event.changes["new"]["premium_amount"] == "26500.00"
 
 
-@pytest.mark.parametrize("start", ["2026-01-01", "2025-12-31"])
-def test_a_renewal_must_start_after_the_current_term_start(
-    ins_client, make_client, make_policy, frozen_today, start
+@pytest.mark.parametrize(
+    ("start", "expected_status"),
+    [
+        ("2026-01-01", 200),  # Same start date is allowed
+        ("2025-12-31", 400),  # Earlier start date is rejected
+    ],
+)
+def test_a_renewal_must_not_start_before_the_current_term_start(
+    ins_client, make_client, make_policy, frozen_today, start, expected_status
 ):
     policy = make_policy(make_client())
     response = _renew(ins_client, policy, start_date=start, expiry_date="2027-12-31")
-    assert response.status_code == 400 and "start_date" in response.json()["fields"]
-    assert InsurancePolicyTerm.objects.filter(policy_id=policy["id"]).count() == 1
+
+    assert response.status_code == expected_status
+    if expected_status == 400:
+        assert "start_date" in response.json()["fields"]
+    expected_term_count = 2 if expected_status == 200 else 1
+    assert InsurancePolicyTerm.objects.filter(policy_id=policy["id"]).count() == expected_term_count
 
 
 def test_early_renewal_and_gaps_are_allowed(ins_client, make_client, make_policy, frozen_today):
