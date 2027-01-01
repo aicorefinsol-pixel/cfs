@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 
 import { istToday, openAs, signIn, USERS } from "./helpers";
 
@@ -24,6 +24,17 @@ test.afterAll(async () => {
   adminSession = undefined;
 });
 
+/** Read a link's label without including the unread-count status badge in its visible text. */
+async function labelsWithoutStatusBadges(elements: Locator): Promise<string[]> {
+  return elements.evaluateAll((nodes) =>
+    nodes.map((node) => {
+      const clone = node.cloneNode(true) as HTMLElement;
+      clone.querySelectorAll('[role="status"]').forEach((badge) => badge.remove());
+      return (clone.textContent ?? "").trim();
+    }),
+  );
+}
+
 async function links(page: Page): Promise<string[]> {
   const nav = page.getByRole("navigation", { name: "Main" });
   await expect(nav.getByRole("link").first()).toBeVisible();
@@ -32,7 +43,7 @@ async function links(page: Page): Promise<string[]> {
   let previous = "";
   await expect
     .poll(async () => {
-      const current = JSON.stringify((await nav.getByRole("link").allTextContents()).map((t) => t.trim()));
+      const current = JSON.stringify(await labelsWithoutStatusBadges(nav.getByRole("link")));
       const settled = current === previous;
       previous = current;
       return settled;
@@ -72,8 +83,8 @@ async function adminScreenLabels(page: Page): Promise<string[]> {
       const tabLinks = tabs.getByRole("link");
       await expect(tabLinks.first()).toBeVisible();
 
-      const names = await tabLinks.allTextContents();
-      labels.push(...names.map((name: string) => name.trim()));
+      const names = await labelsWithoutStatusBadges(tabLinks);
+      labels.push(...names);
 
       if (section === "Settings") {
         await expect(
