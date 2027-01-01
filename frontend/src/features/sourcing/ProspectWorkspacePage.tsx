@@ -12,6 +12,7 @@ import { DateTimeText } from "../../components/DateTimeText";
 import { EvidencePanel } from "./EvidencePanel";
 import { LinkTransactionDialog } from "./LinkTransactionDialog";
 import { RmBoard } from "./RmBoard";
+import { useMarkLeadRead } from "../leadInbox/leadInbox";
 import { sourcingApi, type Workspace } from "./sourcingApi";
 import { BackToList } from "../leadHub/BackToList";
 import { useScrollToHash } from "../leadHub/useScrollToHash";
@@ -23,6 +24,7 @@ export function ProspectWorkspacePage() {
   const { id } = useParams();
   const pid = Number(id);
   const q = useQuery({ queryKey: ["sourcing", "workspace", pid], queryFn: () => sourcingApi.workspace(pid), enabled: Number.isFinite(pid) });
+  useMarkLeadRead("business", pid, Boolean(q.data));
   useScrollToHash(!q.isPending);
   if (q.isPending) return <Typography>Loading…</Typography>;
   if (q.error || !q.data) return <><ApiErrorAlert error={q.error} /><BackToList label="Back" /></>;

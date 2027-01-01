@@ -1,5 +1,6 @@
 from django.urls import path
 
+from . import follow_up_panel_views as fp
 from . import lead_views as lv
 from . import rm_workspace_views as rw
 from . import views as v
@@ -9,6 +10,11 @@ urlpatterns = [
         "rm-workspace/follow-ups/",
         rw.RmWorkspaceFollowUpsView.as_view(),
         name="rm-workspace-followups",
+    ),
+    path(
+        "sourcing/follow-up-panel/",
+        fp.FollowUpPanelView.as_view(),
+        name="sourcing-follow-up-panel",
     ),
     path("sourcing/prospects/", v.ProspectListCreateView.as_view(), name="sourcing-prospects"),
     path("sourcing/prospects/<int:pk>/", v.ProspectDetailView.as_view(), name="sourcing-prospect"),

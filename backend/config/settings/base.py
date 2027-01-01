@@ -63,6 +63,8 @@ INSTALLED_APPS = [
     "apps.hr_hiring",
     # HR IAP event workflow (Dec 2026): Pre-IAP, events, DM handover, rotation, H05-H07 events
     "apps.hr_iap",
+    # Unread red badge on the lead menus: per-user read state only
+    "apps.lead_inbox",
 ]
 MIGRATION_READ_ONLY = env.bool("MIGRATION_READ_ONLY", default=False)
 
@@ -371,6 +373,9 @@ KYC_GATE_STAGES = ["TRANSACTION_SUBMIT", "TRANSACTION_VERIFY"]
 # call", "My work"). Read-only. OFF by default: the endpoints answer 404 until this is enabled
 # (the frontend has its own build flag, VITE_ACTION_CENTER, also off by default).
 ACTION_CENTER_ENABLED = env.bool("ACTION_CENTER_ENABLED", default=False)
+
+# Unread lead badge. On by default; "false" hides the badge and its endpoints (404).
+LEAD_UNREAD_BADGE_ENABLED = env.bool("LEAD_UNREAD_BADGE_ENABLED", default=True)
 
 # Who receives an Overdue escalation.
 SLA_BOSS_RESOLVER = env(

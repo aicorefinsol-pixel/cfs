@@ -5,6 +5,8 @@ import { Box, Fade, Stack, Tab, Tabs, Typography } from "@mui/material";
 import { useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 
+import { useUnreadLeads } from "../leadInbox/leadInbox";
+import { UnreadBadge } from "../leadInbox/UnreadBadge";
 import { BusinessLeadsPage } from "../leadHub/BusinessLeadsPage";
 import { MyLeadsPage } from "../leads/MyLeadsPages";
 import { CombinedFollowUps } from "./CombinedFollowUps";
@@ -25,6 +27,7 @@ export function RmWorkspacePage() {
   const [params, setParams] = useSearchParams();
   const asked = params.get("tab");
   const tab: WorkspaceTab = asked === "business" || asked === "dm" ? asked : remembered();
+  const unread = useUnreadLeads();
   const touch = useRef<{ x: number; y: number } | null>(null);
 
   const choose = (next: WorkspaceTab) => {
@@ -53,7 +56,7 @@ export function RmWorkspacePage() {
       </Box>
       <CombinedFollowUps />
       <Tabs value={tab} onChange={(_, v: WorkspaceTab) => choose(v)} aria-label="Leads views" variant="fullWidth">
-        {TABS.map((t) => <Tab key={t.value} value={t.value} label={t.label} id={`rmw-tab-${t.value}`} aria-controls="rmw-panel" />)}
+        {TABS.map((t) => <Tab key={t.value} value={t.value} label={<span>{t.label}<UnreadBadge count={unread[t.value]} /></span>} id={`rmw-tab-${t.value}`} aria-controls="rmw-panel" />)}
       </Tabs>
       <Box id="rmw-panel" role="tabpanel" aria-labelledby={`rmw-tab-${tab}`} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} sx={{ touchAction: "pan-y" }}>
         <Fade in key={tab} timeout={250}>

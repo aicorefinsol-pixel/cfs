@@ -11,6 +11,8 @@ import { DateTimeText } from "../../components/DateTimeText";
 import { CallHistory } from "./CallHistory";
 import { ClosureRm } from "./ClosureRm";
 import { useAuth } from "../../app/AuthProvider";
+import { useMarkLeadRead, useUnreadLeads } from "../leadInbox/leadInbox";
+import { UnreadMark } from "../leadInbox/UnreadBadge";
 import { BackToList } from "../leadHub/BackToList";
 import { returnStateFrom } from "../leadHub/returnTo";
 import { CallLogForm } from "./CallLogForm";
@@ -25,8 +27,9 @@ export function MyLeadsPage({ embedded = false }: { embedded?: boolean } = {}) {
   const location = useLocation();
   const [page, setPage] = useState(0);
   const leads = useMyLeads(page + 1);
+  const unreadIds = new Set(useUnreadLeads().dm_ids);
   const columns: Column<MyLead>[] = [
-    { key: "ref", header: "Lead", render: (l) => <strong>{l.ref}</strong> },
+    { key: "ref", header: "Lead", render: (l) => <>{unreadIds.has(l.id) && <UnreadMark />}<strong>{l.ref}</strong></> },
     { key: "name", header: "Name", render: (l) => l.name },
     { key: "phone", header: "Phone", render: (l) => l.phone },
     { key: "city", header: "City", render: (l) => l.city || "—" },
@@ -53,6 +56,7 @@ export function MyLeadsPage({ embedded = false }: { embedded?: boolean } = {}) {
 export function MyLeadDetailPage() {
   const id = Number(useParams().id);
   const lead = useMyLead(id);
+  useMarkLeadRead("dm", id, Boolean(lead.data));
   const { hasPerm } = useAuth();
   const navigate = useNavigate();
   const qcInterested = useQueryClient();

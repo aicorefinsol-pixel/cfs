@@ -74,6 +74,9 @@ export const sourcingApi = {
     api<SourcedProspect>(`/sourcing/prospects/${id}/stage/`, { method: "POST", body: { version, stage, note } }),
   logContact: (id: number, body: ContactInput) =>
     api<{ id: number }>(`/sourcing/prospects/${id}/contacts/`, { method: "POST", body }),
+  /** Leads page Follow-ups panel (Loan and Operations). Read only; the server scopes it by department. */
+  followUpPanel: (view: "pending" | "completed" = "pending", department = "") =>
+    api<FollowUpPanel>("/sourcing/follow-up-panel/", { query: { view, ...(department ? { department } : {}) } }),
   addFollowUp: (id: number, body: { due_at: string; note?: string }) =>
     api<{ id: number }>(`/sourcing/prospects/${id}/followups/`, { method: "POST", body }),
   editFollowUp: (id: number, body: { due_at?: string; note?: string }) =>
@@ -126,6 +129,15 @@ export interface WsFollowUp {
   id: number; due_at: string; note: string; status: "PENDING" | "COMPLETED" | "RESCHEDULED" | "CANCELLED";
   status_label: string; assigned_employee: EmpRef | null; overdue: boolean; reschedule_reason: string;
   outcome: string; closed_at: string | null; rescheduled_from: number | null;
+}
+export interface PanelFollowUp {
+  id: number; lead_id: number; lead_no: string; name: string; department: { code: string; name: string }; product: string;
+  assigned_employee: EmpRef | null; due_at: string; note: string; outcome: string; status: string;
+  state: "OVERDUE" | "TODAY" | "UPCOMING" | "COMPLETED"; closed_at: string | null; can_manage: boolean;
+}
+export interface FollowUpPanel {
+  enabled: boolean; as_of: string; departments: string[]; view: "pending" | "completed";
+  counts: { overdue: number; today: number; upcoming: number; completed: number }; truncated: boolean; results: PanelFollowUp[];
 }
 export interface WsAssignment {
   id: number; kind: "PROCESSING" | "CLIENT_OWNER"; kind_label: string; employee: EmpRef; previous_employee: EmpRef | null;
