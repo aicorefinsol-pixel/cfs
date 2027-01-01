@@ -39,6 +39,7 @@ api_v1 = [
     path("", include("apps.hr_performance.api.urls")),
     path("", include("apps.hr_iap.api.urls")),
     path("", include("apps.hr_hiring.api.urls")),
+    path("", include("apps.lead_inbox.api.urls")),  # unread lead badge (own counts only)
 ]
 
 urlpatterns = [

@@ -17,6 +17,9 @@ import { useTheme } from "@mui/material/styles";
 import { useMemo, useState } from "react";
 import { Link as RouterLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 
+import { useUnreadLeads } from "../features/leadInbox/leadInbox";
+import { LeadInboxRealtimeRefresh } from "../features/leadInbox/realtimeRefresh";
+import { UnreadBadge } from "../features/leadInbox/UnreadBadge";
 import { NotificationBell } from "../features/notifications/NotificationBell";
 import { OverdueRealtimeRefresh } from "../features/overdue/realtimeRefresh";
 import { RedemptionRealtimeRefresh } from "../features/redemptions/realtimeRefresh";
@@ -29,10 +32,14 @@ import { useNavItems } from "./useNavItems";
 
 const DRAWER_WIDTH = 232;
 
+/** The employee / RM lead entries that carry the unread count. */
+const LEAD_PATHS = ["/rm-workspace", "/business-leads"];
+
 function NavList({ items, onNavigate }: { items: NavItem[]; onNavigate?: () => void }) {
   const { pathname } = useLocation();
   // Exactly one item is current: the most specific match (see activeNavPath).
   const current = activeNavPath(pathname, items);
+  const unread = useUnreadLeads();
 
   return (
     <List component="nav" aria-label="Main" sx={{ px: 1, pb: 2 }}>
@@ -64,6 +71,7 @@ function NavList({ items, onNavigate }: { items: NavItem[]; onNavigate?: () => v
             primary={item.label}
             primaryTypographyProps={{ fontWeight: 500 }}
           />
+          {LEAD_PATHS.includes(item.to) && <UnreadBadge count={unread.total} />}
         </ListItemButton>
       ))}
     </List>
@@ -147,6 +155,7 @@ export function AppLayout() {
     <Box sx={{ display: "flex", minHeight: "100vh" }}>
       <OverdueRealtimeRefresh />
       <RedemptionRealtimeRefresh />
+      <LeadInboxRealtimeRefresh />
 
       <Drawer
         variant={isDesktop ? "permanent" : "temporary"}

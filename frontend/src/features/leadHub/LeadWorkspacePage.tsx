@@ -6,6 +6,7 @@ import { TimelineSection } from "../sourcing/WorkspaceParts";
 import { useQuery } from "@tanstack/react-query";
 import { Link as RouterLink, useParams } from "react-router-dom";
 
+import { useMarkLeadRead } from "../leadInbox/leadInbox";
 import { ApiErrorAlert } from "../../components/ApiErrorAlert";
 import { ActionForm } from "./ActionForm";
 import { BackToList } from "./BackToList";
@@ -24,6 +25,7 @@ export function LeadWorkspacePage() {
   const pid = Number(useParams().id);
   const back = useReturnTarget();
   const q = useQuery({ queryKey: ["leadhub", "ws", pid], queryFn: () => leadHubApi.workspace(pid), enabled: Number.isFinite(pid), refetchInterval: 30000 });
+  useMarkLeadRead("business", pid, Boolean(q.data));
   useScrollToHash(!q.isPending);
   if (q.isPending) return <Typography>Loading…</Typography>;
   if (q.error || !q.data) return <><ApiErrorAlert error={q.error} /><BackToList label="Back" /></>;

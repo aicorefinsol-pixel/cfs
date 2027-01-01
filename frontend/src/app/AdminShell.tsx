@@ -2,6 +2,8 @@ import { Alert, Box, Button, List, ListItemButton, ListItemText, Stack, Typograp
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { Link as RouterLink } from "react-router-dom";
 
+import { useUnreadLeads } from "../features/leadInbox/leadInbox";
+import { UnreadBadge } from "../features/leadInbox/UnreadBadge";
 import { activeAdminLocation, type AdminSection } from "./adminNavigation";
 import { tokens } from "./theme";
 
@@ -13,11 +15,15 @@ export const ADMIN_UI = {
   canvas: "#F3F7FD",
 };
 
+/** The CFS Pipeline screens carry the unread lead count (on their tab and on the menu that holds it). */
+const isLeadTab = (to: string) => to === "/business-leads" || to === "/rm-workspace";
+
 export const ADMIN_TAGLINE = "One Company. One Platform. Complete Control.";
 
 /** Sidebar: exactly the menus the person is offered (six at most); the active menu lists its tabs underneath. */
 export function AdminSidebarNav({ sections, pathname, onNavigate }: { sections: readonly AdminSection[]; pathname: string; onNavigate?: () => void }) {
   const active = activeAdminLocation(pathname, sections);
+  const unread = useUnreadLeads().total;
   return (
     <List component="nav" aria-label="Main" sx={{ px: 1, pb: 2 }}>
       {sections.map((section) => {
@@ -37,6 +43,7 @@ export function AdminSidebarNav({ sections, pathname, onNavigate }: { sections: 
               }}
             >
               <ListItemText primary={section.label} slotProps={{ primary: { sx: { fontWeight: 500 } } }} />
+              {section.tabs.some((t) => isLeadTab(t.to)) && <UnreadBadge count={unread} />}
             </ListItemButton>
             {selected && section.tabs.length > 1 && (
               <List component="div" disablePadding aria-label={`${section.label} screens`} sx={{ pl: 1.5, pb: 1 }}>
@@ -47,13 +54,14 @@ export function AdminSidebarNav({ sections, pathname, onNavigate }: { sections: 
                     to={tab.to}
                     dense
                     onClick={onNavigate}
-                    aria-label={`${tab.label} (sidebar)`}
+                    aria-label={`${tab.label} (sidebar)${isLeadTab(tab.to) && unread > 0 ? `, ${unread} unread` : ""}`}
                     sx={{
                       borderRadius: 1, py: 0.25, color: active?.tab.to === tab.to ? "#FFFFFF" : "rgba(255,255,255,0.6)",
                       "&:hover": { bgcolor: "rgba(255,255,255,0.08)", color: "#FFFFFF" },
                     }}
                   >
                     <ListItemText primary={tab.label} slotProps={{ primary: { sx: { fontSize: "0.8125rem", fontWeight: active?.tab.to === tab.to ? 600 : 400 } } }} />
+                    {isLeadTab(tab.to) && <UnreadBadge count={unread} />}
                   </ListItemButton>
                 ))}
               </List>
@@ -71,6 +79,7 @@ export function AdminSidebarNav({ sections, pathname, onNavigate }: { sections: 
  */
 export function AdminTabBar({ sections, pathname }: { sections: readonly AdminSection[]; pathname: string }) {
   const active = activeAdminLocation(pathname, sections);
+  const unread = useUnreadLeads().total;
   if (!active || active.section.tabs.length < 2) return null;
   return (
     <Box sx={{ mb: 3 }}>
@@ -94,6 +103,7 @@ export function AdminTabBar({ sections, pathname }: { sections: readonly AdminSe
               }}
             >
               {tab.label}
+              {isLeadTab(tab.to) && <UnreadBadge count={unread} />}
             </Button>
           );
         })}

@@ -265,6 +265,11 @@ export const server = setupServer(
   http.get("*/api/v1/tasks/daily-activities/", () =>
     HttpResponse.json({ date: "2026-10-05", server_time: "2026-10-05T05:30:00Z", activities: [] }),
   ),
+  // Unread lead badge: the menu asks on every page; nothing unread by default. Opening a lead detail marks it read.
+  http.get("*/api/v1/lead-inbox/summary/", () =>
+    HttpResponse.json({ total: 0, dm: 0, business: 0, dm_ids: [], business_ids: [] }),
+  ),
+  http.post("*/api/v1/lead-inbox/:kind/:id/read/", () => new HttpResponse(null, { status: 204 })),
   // The notification bell in the app shell asks for these on every page.
   http.get("*/api/v1/notifications/unread-count/", () => HttpResponse.json({ unread: 0 })),
   http.get("*/api/v1/notifications/", () =>
