@@ -382,7 +382,9 @@ def require_department_authority(actor, department, *, action: str) -> None:
         _refuse_hr(actor, action, f"department:{code}")
 
 
-def _admin_can_manage_hr_plan_default(actor, department, role, configuration: str) -> bool:
+def _admin_can_manage_hr_plan_default(
+    actor, department, role, configuration: str
+) -> bool:
     """Narrow Admin exception: manage only the HR department's HR-role -> HR_KRA default.
 
     Admin must hold both ordinary KPI configuration and activation authority. This does not

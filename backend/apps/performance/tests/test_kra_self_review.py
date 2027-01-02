@@ -13,10 +13,10 @@ from django.contrib.auth.models import Group
 
 from apps.accounts import roles
 from apps.audit.models import AuditLog
+from apps.org.models import Department
 from apps.performance import config_services as svc
 from apps.performance import review_services as review
 from apps.performance import self_review, services
-from apps.org.models import Department
 from apps.performance.models import (
     ApprovedLeave,
     EmployeeKPIAssignment,
@@ -260,9 +260,7 @@ def test_no_self_assignment_of_a_plan(month, hr, rahul_hr, ops, ist):  # noqa: F
         ).pk
 
 
-def test_admin_can_manage_only_the_hr_department_hr_kra_default(
-    admin_user, client_for
-):
+def test_admin_can_manage_only_the_hr_department_hr_kra_default(admin_user, client_for):
     department = Department.objects.get(code="HR")
     assert admin_user.groups.filter(name=roles.ADMIN).exists()
     assert admin_user.has_perm(roles.PERM_CONFIGURE_KPIS)
