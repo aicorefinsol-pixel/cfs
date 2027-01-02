@@ -57,7 +57,9 @@ class KraMyHeadlineScoresView(GenericAPIView):
 
     @extend_schema(
         responses={
-            200: s.KraMyHeadlineScoreRowSerializer(many=True), **_ERRORS, 403: ErrorSerializer
+            200: s.KraMyHeadlineScoreRowSerializer(many=True),
+            **_ERRORS,
+            403: ErrorSerializer,
         },
         operation_id="performance_my_kra_headline_scores",
         summary="My own monthly headline KRA scores (Digital Marketing only)",
@@ -65,10 +67,7 @@ class KraMyHeadlineScoresView(GenericAPIView):
     def get(self, request):
         history = mine.history(request.user)
         rows = [
-            {
-                key: row[key]
-                for key in ("id", "year", "month", "state", "scaled_total", "band")
-            }
+            {key: row[key] for key in ("id", "year", "month", "state", "scaled_total", "band")}
             for row in history["months"]
         ]
         return Response(s.KraMyHeadlineScoreRowSerializer(rows, many=True).data)
