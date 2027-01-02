@@ -1228,6 +1228,26 @@ def own_employee_record(user):
     return own_employee(user)
 
 
+def _self_task_credit_figures(item, day: date) -> dict:
+    """Employee-safe daily and MTD counts/achievement for one task-credit KPI line."""
+    def summarize(window):
+        components = window["components"]
+        return {
+            "achievement_pct": window["achievement_pct"],
+            "task_count": sum(row["task_count"] for row in components),
+            "on_time_count": sum(row["on_time_count"] for row in components),
+            "late_count": sum(row["late_count"] for row in components),
+            "overdue_count": sum(row["overdue_count"] for row in components),
+        }
+
+    daily, _ = _task_credit_window(item, day, month_to_date=False)
+    month_to_date, _ = _task_credit_window(item, day, month_to_date=True)
+    return {
+        "daily": summarize(daily),
+        "month_to_date": summarize(month_to_date),
+    }
+
+
 def _self_task_credit_progress(employee, day: date, now: datetime, allowed_task_ids: set[int]):
     """Daily task credits for a privacy-filtered self-summary.
 
@@ -1268,25 +1288,11 @@ def _self_task_credit_progress(employee, day: date, now: datetime, allowed_task_
 
     summaries = []
     for item in items:
-        daily, _ = _task_credit_window(item, day, month_to_date=False)
-        mtd, _ = _task_credit_window(item, day, month_to_date=True)
-
-        def figures(window):
-            components = window["components"]
-            return {
-                "achievement_pct": window["achievement_pct"],
-                "task_count": sum(row["task_count"] for row in components),
-                "on_time_count": sum(row["on_time_count"] for row in components),
-                "late_count": sum(row["late_count"] for row in components),
-                "overdue_count": sum(row["overdue_count"] for row in components),
-            }
-
         summaries.append(
             {
                 "kpi_code": item["line"].kpi.code,
                 "kpi_name": item["line"].kpi.name,
-                "daily": figures(daily),
-                "month_to_date": figures(mtd),
+                **_self_task_credit_figures(item, day),
             }
         )
     return "AVAILABLE", summaries
