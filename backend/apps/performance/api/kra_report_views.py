@@ -1,8 +1,9 @@
 """Phase 7.4 KRA performance reading API. Read-only: nothing here changes a record.
 
-- my/...  : any signed-in user, ONLY their own linked employee record (404 without one).
-            Organisation-wide permissions never widen these (apps.performance.
-            employee_performance).
+- my/kra-months/... and my/annual/: authenticated users, ONLY their own linked employee
+            record (404 without one); restricted viewers remain blocked by AggregateAccess.
+- my/kra-scores/: the narrow Digital Marketing-only exception for the caller's own monthly
+            headline score; no component breakdown or annual aggregate.
 - months/ and months/export/...: organisation-wide KRA month listing and CSV / Excel exports,
             for the KRA readers only (HR; Admin read-only - perms.REVIEW_READERS). The
             Operations Manager has no access (P11). One filter definition and one query serve
