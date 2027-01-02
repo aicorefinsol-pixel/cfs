@@ -196,3 +196,16 @@ class KraListRowSerializer(serializers.Serializer):
 
     def get_band_ceiling(self, record) -> str:
         return record.band_ceiling.name if record.band_ceiling_id else ""
+
+
+# --- Digital Marketing: approved monthly headline-score exception ----------------------------
+
+class KraMyHeadlineScoreRowSerializer(serializers.Serializer):
+    """Only the caller's own month identity, review state and 10-point headline score."""
+
+    id = serializers.IntegerField()
+    year = serializers.IntegerField()
+    month = serializers.IntegerField()
+    state = serializers.CharField(help_text=STATE_HELP)
+    scaled_total = serializers.DecimalField(**POINTS, allow_null=True)
+    band = serializers.CharField(allow_null=True)
