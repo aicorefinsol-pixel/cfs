@@ -6,9 +6,8 @@ import json
 from datetime import date
 from decimal import Decimal
 
-from django.contrib.auth.models import Group
-
 import pytest
+from django.contrib.auth.models import Group
 
 from apps.accounts import roles
 from apps.performance import employee_performance as mine
@@ -278,7 +277,7 @@ def test_digital_marketing_sees_only_its_own_monthly_headline_score(month, hr, c
 
     # No breakdown, annual aggregate or team/other-employee result is granted by the exception.
     assert api.get("/api/v1/performance/my/kra-months/").status_code == 403
-    assert api.get("/api/v1/performance/my/kra-months/%s/" % record.pk).status_code == 403
+    assert api.get(f"/api/v1/performance/my/kra-months/{record.pk}/").status_code == 403
     assert api.get("/api/v1/performance/my/annual/", {"year": 2026}).status_code == 403
     assert api.get("/api/v1/performance/months/").status_code == 403
 
