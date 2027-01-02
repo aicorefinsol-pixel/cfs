@@ -323,6 +323,11 @@ urlpatterns = [
     ),
     # --- Phase 7.4: own KRA performance (Employee Home) ---
     path(
+        "performance/my/kra-scores/",
+        kra.KraMyHeadlineScoresView.as_view(),
+        name="performance-my-kra-headline-scores",
+    ),
+    path(
         "performance/my/kra-months/",
         kra.KraMyHistoryView.as_view(),
         name="performance-my-kra-months",
