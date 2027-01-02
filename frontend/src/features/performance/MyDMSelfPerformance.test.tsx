@@ -52,6 +52,7 @@ describe("Digital Marketing monthly headline KRA score", () => {
     renderApp("/");
 
     const card = await screen.findByRole("region", { name: "My monthly KRA scores" });
+    await within(card).findByText("December 2026");
     expect(within(card).getByText("December 2026")).toBeInTheDocument();
     expect(within(card).getByText("8.75 / 10")).toBeInTheDocument();
     expect(within(card).getByText("Strong Performer")).toBeInTheDocument();
