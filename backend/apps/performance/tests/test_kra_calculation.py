@@ -824,7 +824,9 @@ def test_management_command_calculates_kra_months(admin_user, hr, ops, ist):
     }
     assert not MonthlyPerformance.objects.exclude(calculated_by=None).exists()  # system run
 
+
 # --- Daily Progress: task-credit date attribution and daily windows -----------------------------
+
 
 def test_daily_task_credit_uses_the_kra_business_date_and_respects_kpi_filter(
     admin_user, hr, ops, work, sla_24h, ist
@@ -853,10 +855,7 @@ def test_daily_task_credit_uses_the_kra_business_date_and_respects_kpi_filter(
     assert items[0]["line"].kpi.code == "ACCURACY"
 
     credit_rows = [
-        row
-        for outcome in items[0]["outcomes"]
-        for row in outcome.rows
-        if row.task_id == task.pk
+        row for outcome in items[0]["outcomes"] for row in outcome.rows if row.task_id == task.pk
     ]
     assert len(credit_rows) == 1
     assert credit_rows[0].business_date == date(2026, 11, 2)

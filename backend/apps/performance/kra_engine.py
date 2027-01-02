@@ -866,10 +866,10 @@ def evaluate(
                     continue
                 manual = facts.source == TaskSource.MANUAL
                 day = (
-            facts.occurrence_date
-            if not manual
-            else _ist_date(facts.deadline or task.assigned_at)
-        )
+                    facts.occurrence_date
+                    if not manual
+                    else _ist_date(facts.deadline or task.assigned_at)
+                )
                 applicability = Applicability(
                     before_joining=bool(joined and day and day < joined),
                     on_leave=on_leave(day),

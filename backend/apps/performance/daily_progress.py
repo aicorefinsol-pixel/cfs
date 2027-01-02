@@ -365,8 +365,7 @@ def _is_task_credit_line(line) -> bool:
     """A task-credit line consists entirely of responsibility-task components."""
     components = list(line.components.all())
     return bool(components) and all(
-        component.source_type == ComponentSource.RESPONSIBILITY_TASKS
-        for component in components
+        component.source_type == ComponentSource.RESPONSIBILITY_TASKS for component in components
     )
 
 
@@ -401,12 +400,10 @@ def _task_credit_window(item, day: date, *, month_to_date: bool) -> tuple[dict, 
                     "na_reason": credit_row.na_reason,
                     "credit": text(credit_row.credit, PLACES),
                     "deadline_at": (
-                        credit_row.deadline_at.isoformat()
-                        if credit_row.deadline_at else None
+                        credit_row.deadline_at.isoformat() if credit_row.deadline_at else None
                     ),
                     "completed_at": (
-                        credit_row.completed_at.isoformat()
-                        if credit_row.completed_at else None
+                        credit_row.completed_at.isoformat() if credit_row.completed_at else None
                     ),
                 }
             )
@@ -425,25 +422,16 @@ def _task_credit_window(item, day: date, *, month_to_date: bool) -> tuple[dict, 
                 "component_id": component.pk,
                 "label": (
                     component.label
-                    or (
-                        component.responsibility.name
-                        if component.responsibility else ""
-                    )
+                    or (component.responsibility.name if component.responsibility else "")
                     or item["line"].kpi.name
                 ),
                 "contribution_share": text(component.contribution_share, PCT),
                 "normalized_share": None,
                 "task_count": len(selected),
                 "applicable_count": len(applicable),
-                "on_time_count": sum(
-                    row.outcome == TaskOutcome.ON_TIME for row in selected
-                ),
-                "late_count": sum(
-                    row.outcome == TaskOutcome.LATE for row in selected
-                ),
-                "overdue_count": sum(
-                    row.outcome == TaskOutcome.OVERDUE for row in selected
-                ),
+                "on_time_count": sum(row.outcome == TaskOutcome.ON_TIME for row in selected),
+                "late_count": sum(row.outcome == TaskOutcome.LATE for row in selected),
+                "overdue_count": sum(row.outcome == TaskOutcome.OVERDUE for row in selected),
                 "excluded_count": sum(not row.applicable for row in selected),
                 "earned_credit": text(earned, PLACES) if applicable else None,
                 "achievement_pct": text(_decimal(achievement), PCT),
@@ -460,7 +448,8 @@ def _task_credit_window(item, day: date, *, month_to_date: bool) -> tuple[dict, 
 
     score_pct = (
         kra_engine.score_pct(item["line"].scoring_rule, achievement)
-        if achievement is not None else None
+        if achievement is not None
+        else None
     )
 
     summary = {
@@ -483,17 +472,12 @@ def _task_credit_window(item, day: date, *, month_to_date: bool) -> tuple[dict, 
 def _task_credit_row(item, day: date) -> dict:
     """Daily and month-to-date task credit, retaining KRA scoring and source evidence."""
     line = item["line"]
-    daily, daily_sources = _task_credit_window(
-        item, day, month_to_date=False
-    )
-    mtd, mtd_sources = _task_credit_window(
-        item, day, month_to_date=True
-    )
+    daily, daily_sources = _task_credit_window(item, day, month_to_date=False)
+    mtd, mtd_sources = _task_credit_window(item, day, month_to_date=True)
 
     status_text = (
         "CALCULATED"
-        if daily["achievement_pct"] is not None
-        or mtd["achievement_pct"] is not None
+        if daily["achievement_pct"] is not None or mtd["achievement_pct"] is not None
         else "NO_APPLICABLE_TASKS"
     )
 
@@ -629,7 +613,9 @@ def compute_day(employee, day: date, now: datetime | None = None) -> Computed:
             task_error = str(exc)
             logger.warning(
                 "Daily task-credit calculation refused for employee %s on %s: %s",
-                employee.pk, day, exc,
+                employee.pk,
+                day,
+                exc,
             )
 
     for line in lines:
@@ -1000,8 +986,7 @@ def save_remark(
         raise FieldValidationError(fields={"remark": [f"Use at most {MAX_REMARK} characters."]})
     view = compute_day(employee, day, now).view
     if not any(
-        r["kpi_id"] == kpi_id
-        for r in view["kpis"] + view["task_kpis"] + view["unsupported_kpis"]
+        r["kpi_id"] == kpi_id for r in view["kpis"] + view["task_kpis"] + view["unsupported_kpis"]
     ):
         raise ItemNotFound("This KPI is not in your plan for that date.")
     if month_locked(employee, day):
@@ -1314,9 +1299,7 @@ def team_view(user, day: date, now: datetime | None = None, department_id=None) 
                     {
                         "kpi_code": k["kpi_code"],
                         "status": k["status"],
-                        "daily_achievement_pct": (k.get("daily") or {}).get(
-                            "achievement_pct"
-                        ),
+                        "daily_achievement_pct": (k.get("daily") or {}).get("achievement_pct"),
                         "daily_task_count": sum(
                             c["task_count"] for c in (k.get("daily") or {}).get("components", [])
                         ),
@@ -1329,9 +1312,9 @@ def team_view(user, day: date, now: datetime | None = None, department_id=None) 
                         "daily_overdue_count": sum(
                             c["overdue_count"] for c in (k.get("daily") or {}).get("components", [])
                         ),
-                        "month_to_date_achievement_pct": (
-                            k.get("month_to_date") or {}
-                        ).get("achievement_pct"),
+                        "month_to_date_achievement_pct": (k.get("month_to_date") or {}).get(
+                            "achievement_pct"
+                        ),
                         "month_to_date_task_count": sum(
                             c["task_count"]
                             for c in (k.get("month_to_date") or {}).get("components", [])
