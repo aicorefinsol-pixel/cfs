@@ -311,9 +311,7 @@ def test_admin_can_manage_only_the_hr_department_hr_kra_default(admin_user, clie
             effective_from=date(2027, 2, 1),
         )
     with pytest.raises(svc.HrPlanBossOnly):
-        svc.require_family_authority(
-            admin_user, "HR_KRA", action="edit_plan_definition"
-        )
+        svc.require_family_authority(admin_user, "HR_KRA", action="edit_plan_definition")
 
 
 def test_api_returns_403_and_flags_the_own_month(  # noqa: F811 (shared fixture)

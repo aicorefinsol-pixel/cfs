@@ -382,9 +382,7 @@ def require_department_authority(actor, department, *, action: str) -> None:
         _refuse_hr(actor, action, f"department:{code}")
 
 
-def _admin_can_manage_hr_plan_default(
-    actor, department, role, configuration: str
-) -> bool:
+def _admin_can_manage_hr_plan_default(actor, department, role, configuration: str) -> bool:
     """Narrow Admin exception: manage only the HR department's HR-role -> HR_KRA default.
 
     Admin must hold both ordinary KPI configuration and activation authority. This does not
@@ -394,19 +392,16 @@ def _admin_can_manage_hr_plan_default(
         return False
     if not actor.groups.filter(name=roles.ADMIN).exists():
         return False
-    if not (
-        actor.has_perm(perms.CONFIGURE_KPIS)
-        and actor.has_perm(perms.APPROVE_KPI_CONFIG)
-    ):
+    if not (actor.has_perm(perms.CONFIGURE_KPIS) and actor.has_perm(perms.APPROVE_KPI_CONFIG)):
         return False
     if getattr(role, "name", role) != roles.HR:
         return False
 
     department_code = getattr(department, "code", None)
     if department_code is None:
-        department_code = Department.objects.filter(pk=department).values_list(
-            "code", flat=True
-        ).first()
+        department_code = (
+            Department.objects.filter(pk=department).values_list("code", flat=True).first()
+        )
     if department_code != perms.HR_DEPARTMENT_CODE:
         return False
 
@@ -2740,9 +2735,7 @@ def create_plan_default(
         entity_id=f"{getattr(department, 'pk', department)}:{group.name}",
     )
     configuration = _kra_family(configuration)
-    admin_hr_default = _admin_can_manage_hr_plan_default(
-        actor, department, group, configuration
-    )
+    admin_hr_default = _admin_can_manage_hr_plan_default(actor, department, group, configuration)
     if not admin_hr_default:
         require_department_authority(actor, department, action="create_plan_default")
         require_family_authority(actor, configuration, action="create_plan_default")
