@@ -247,7 +247,6 @@ def test_history_and_annual_count_the_same_finalized_months(ops, client_for):
     assert _get(client, f"kra-months/{january.pk}/").status_code == 200
 
 
-
 def test_digital_marketing_sees_only_its_own_monthly_headline_score(month, hr, client_for):
     _, employee, record = month
     user = employee.user
