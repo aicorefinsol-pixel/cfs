@@ -36,7 +36,7 @@ class KraMyMonthRowSerializer(serializers.Serializer):
     )
     max_points_applicable = serializers.DecimalField(**POINTS, allow_null=True)
     scaled_total = serializers.DecimalField(**POINTS, allow_null=True, help_text=SCALED_HELP)
-    band = serializers.CharField(allow_null=True)
+    band = serializers.CharField(allow_blank=True, allow_null=True)
 
 
 class KraMyHistorySerializer(serializers.Serializer):
