@@ -15,7 +15,7 @@ from apps.accounts import roles
 from apps.audit.models import AuditLog
 from apps.org.models import Department
 from apps.performance import config_services as svc
-from apps.performance import kra_engine, services
+from apps.performance import daily_progress, kra_engine, services
 from apps.performance.models import (
     ApprovedLeave,
     Band,
@@ -823,3 +823,105 @@ def test_management_command_calculates_kra_months(admin_user, hr, ops, ist):
         "KRA_POINTS",
     }
     assert not MonthlyPerformance.objects.exclude(calculated_by=None).exists()  # system run
+
+
+# --- Daily Progress: task-credit date attribution and daily windows -----------------------------
+
+
+def test_daily_task_credit_uses_the_kra_business_date_and_respects_kpi_filter(
+    admin_user, hr, ops, work, sla_24h, ist
+):
+    plan = _activate(admin_user, hr, ist, _category(_feed()))
+    rahul, emp = ops["rahul"], ops["rahul_emp"]
+
+    task = work.raise_task(emp, 2026, 11, 1, 10, 0, title="Due on November 2")
+    work.complete(task, rahul, 2026, 11, 2, 9, 0)
+
+    cutoff = ist(2026, 11, 2, 23, 59)
+    line = plan.weights.get(kpi__code="ACCURACY")
+
+    items = kra_engine.evaluate(
+        emp,
+        plan,
+        date(2026, 11, 1),
+        date(2026, 11, 30),
+        cutoff,
+        {},
+        cutoff,
+        kpi_ids={line.kpi_id},
+    )
+
+    assert len(items) == 1
+    assert items[0]["line"].kpi.code == "ACCURACY"
+
+    credit_rows = [
+        row for outcome in items[0]["outcomes"] for row in outcome.rows if row.task_id == task.pk
+    ]
+    assert len(credit_rows) == 1
+    assert credit_rows[0].business_date == date(2026, 11, 2)
+    assert credit_rows[0].outcome == kra_engine.TaskOutcome.ON_TIME
+
+    previous, previous_sources = daily_progress._task_credit_window(
+        items[0], date(2026, 11, 1), month_to_date=False
+    )
+    assert previous["achievement_pct"] is None
+    assert previous_sources == []
+
+    day_result, day_sources = daily_progress._task_credit_window(
+        items[0], date(2026, 11, 2), month_to_date=False
+    )
+    mtd_result, mtd_sources = daily_progress._task_credit_window(
+        items[0], date(2026, 11, 2), month_to_date=True
+    )
+
+    assert day_result["achievement_pct"] == "100.0000"
+    assert day_result["components"][0]["on_time_count"] == 1
+    assert mtd_result["achievement_pct"] == "100.0000"
+    assert day_sources[0]["task_id"] == task.pk
+    assert mtd_sources[0]["task_id"] == task.pk
+
+
+def test_daily_task_credit_separates_late_and_overdue_tasks(
+    admin_user, hr, ops, work, sla_24h, ist
+):
+    plan = _activate(admin_user, hr, ist, _category(_feed()))
+    rahul, emp = ops["rahul"], ops["rahul_emp"]
+
+    late = work.raise_task(emp, 2026, 11, 1, 10, 0, title="Late task")
+    overdue = work.raise_task(emp, 2026, 11, 1, 12, 0, title="Overdue task")
+    work.complete(late, rahul, 2026, 11, 2, 11, 0)
+
+    cutoff = ist(2026, 11, 2, 23, 59)
+    line = plan.weights.get(kpi__code="ACCURACY")
+
+    items = kra_engine.evaluate(
+        emp,
+        plan,
+        date(2026, 11, 1),
+        date(2026, 11, 30),
+        cutoff,
+        {},
+        cutoff,
+        kpi_ids={line.kpi_id},
+    )
+
+    assert len(items) == 1
+
+    day_result, sources = daily_progress._task_credit_window(
+        items[0], date(2026, 11, 2), month_to_date=False
+    )
+    component = day_result["components"][0]
+
+    assert component["task_count"] == 2
+    assert component["applicable_count"] == 2
+    assert component["on_time_count"] == 0
+    assert component["late_count"] == 1
+    assert component["overdue_count"] == 1
+    assert component["earned_credit"] == "0.250000"
+    assert day_result["achievement_pct"] == "12.5000"
+
+    outcomes = {row["task_id"]: row["outcome"] for row in sources}
+    assert outcomes == {
+        late.pk: kra_engine.TaskOutcome.LATE,
+        overdue.pk: kra_engine.TaskOutcome.OVERDUE,
+    }
