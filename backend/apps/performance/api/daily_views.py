@@ -86,7 +86,6 @@ class DailyAccessView(APIView):
         return Response(daily.access(request.user))
 
 
-@extend_schema(tags=[TAG])
 class DigitalMarketingSelfPermission(BasePermission):
     """Only Digital Marketing users may use the restricted personal summary."""
 
@@ -100,6 +99,7 @@ class DigitalMarketingSelfPermission(BasePermission):
         )
 
 
+@extend_schema(tags=[TAG])
 class MyDailySummaryView(APIView):
     """Safe self-only aggregate for Digital Marketing users."""
 
