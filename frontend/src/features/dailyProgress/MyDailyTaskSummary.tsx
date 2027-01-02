@@ -90,8 +90,8 @@ export function MyDailyTaskSummary({
   if (!data) return null;
 
   const counts = [
-    { label: "Completed today", value: data.tasks.completed_on_day },
-    { label: "Completed this month", value: data.tasks.completed_month_to_date },
+    { label: "Completed on date", value: data.tasks.completed_on_day },
+    { label: "Completed month-to-date", value: data.tasks.completed_month_to_date },
     { label: "Open now", value: data.tasks.open_now },
     { label: "Overdue now", value: data.tasks.overdue_now },
   ];
