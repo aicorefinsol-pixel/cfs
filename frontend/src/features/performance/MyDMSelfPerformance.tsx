@@ -96,7 +96,7 @@ export function MyDMSelfPerformance() {
                       />
                     </TableCell>
                     <TableCell>{scoreLabel(row.scaled_total)}</TableCell>
-                    <TableCell>{row.band ?? "—"}</TableCell>
+                    <TableCell>{row.band || "—"}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
