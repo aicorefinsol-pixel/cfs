@@ -1230,6 +1230,7 @@ def own_employee_record(user):
 
 def _self_task_credit_figures(item, day: date) -> dict:
     """Employee-safe daily and MTD counts/achievement for one task-credit KPI line."""
+
     def summarize(window):
         components = window["components"]
         return {
