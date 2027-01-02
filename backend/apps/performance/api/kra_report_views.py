@@ -13,9 +13,10 @@ from django.http import HttpResponse
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework.generics import GenericAPIView
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.response import Response
 
+from apps.accounts import roles
 from apps.clients.confidentiality import AggregateAccess
 from apps.core.serializers import ErrorSerializer
 
@@ -30,6 +31,44 @@ TAG = "performance-kra-reports"
 
 
 # --- the caller's own performance ------------------------------------------------------------
+
+
+class DigitalMarketingKraScorePermission(BasePermission):
+    """Only an active Digital Marketing Executive may read their own headline KRA scores."""
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(
+            user
+            and user.is_authenticated
+            and user.is_active
+            and user.groups.filter(name=roles.DIGITAL_MARKETING_EXECUTIVE).exists()
+        )
+
+
+@extend_schema(tags=[TAG])
+class KraMyHeadlineScoresView(GenericAPIView):
+    """Narrow, self-only exception: no KPI/component detail or annual aggregate."""
+
+    permission_classes = [IsAuthenticated, DigitalMarketingKraScorePermission]
+    serializer_class = s.KraMyHeadlineScoreRowSerializer
+    pagination_class = None
+
+    @extend_schema(
+        responses={200: s.KraMyHeadlineScoreRowSerializer(many=True), **_ERRORS, 403: ErrorSerializer},
+        operation_id="performance_my_kra_headline_scores",
+        summary="My own monthly headline KRA scores (Digital Marketing only)",
+    )
+    def get(self, request):
+        history = mine.history(request.user)
+        rows = [
+            {
+                key: row[key]
+                for key in ("id", "year", "month", "state", "scaled_total", "band")
+            }
+            for row in history["months"]
+        ]
+        return Response(s.KraMyHeadlineScoreRowSerializer(rows, many=True).data)
 
 
 @extend_schema(tags=[TAG])
