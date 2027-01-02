@@ -1229,7 +1229,10 @@ def own_employee_record(user):
 
 
 def _self_task_credit_progress(employee, day: date, now: datetime, allowed_task_ids: set[int]):
-    """Daily task credits for a privacy-filtered self-summary; never evaluates numeric/monthly KPIs."""
+    """Daily task credits for a privacy-filtered self-summary.
+
+    Never evaluates numeric/monthly KPIs.
+    """
     first, last = month_bounds(day.year, day.month)
     targets = tr.resolve_targets(employee, day)
     if targets.plan_state != "ACTIVE":
