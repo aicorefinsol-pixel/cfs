@@ -6,8 +6,9 @@ import json
 from datetime import date
 from decimal import Decimal
 
-import pytest
 from django.contrib.auth.models import Group
+
+import pytest
 
 from apps.accounts import roles
 from apps.performance import employee_performance as mine
