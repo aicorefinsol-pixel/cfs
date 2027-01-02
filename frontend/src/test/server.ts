@@ -219,6 +219,16 @@ export const server = setupServer(
   ),
   // Daily KRA progress: the menu asks what this login may open; by default nothing (no menu entry).
   http.get("*/api/v1/performance/daily/access/", () => HttpResponse.json({ self: false, employee_id: null, team: false })),
+  // Digital Marketing self-performance widgets are present on Home and Daily Progress; give unrelated
+  // role tests an empty personal response unless the test registers a more specific fixture.
+  http.get("*/api/v1/performance/daily/me/summary/", () => HttpResponse.json({
+    date: "2026-10-05",
+    tasks: { completed_on_day: 0, completed_month_to_date: 0, open_now: 0, overdue_now: 0 },
+    task_credit_status: "NO_TASK_CREDIT_KPIS",
+    task_kpis: [],
+  })),
+  http.get("*/api/v1/performance/my/kra-scores/", () => HttpResponse.json([])),
+  http.get("*/api/v1/performance/my/kra-acknowledgements/", () => HttpResponse.json([])),
   // RM Add Client: the clients page asks the server whether this login may add one; no by default.
   http.get("*/api/v1/clients/add-access/", () => HttpResponse.json({ can_add: false })),
   // CRM deferred-check intake: the transactions page asks for my submissions and the review queue,
