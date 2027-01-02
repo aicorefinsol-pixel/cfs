@@ -893,6 +893,12 @@ def test_daily_task_credit_uses_the_kra_business_date_and_respects_kpi_filter(
     assert day_result["achievement_pct"] == "100.0000"
     assert day_result["components"][0]["on_time_count"] == 1
     assert mtd_result["achievement_pct"] == "100.0000"
+
+    personal_summary = daily_progress._self_task_credit_figures(items[0], date(2026, 11, 2))
+    assert personal_summary["daily"]["achievement_pct"] == "100.0000"
+    assert personal_summary["daily"]["task_count"] == 1
+    assert personal_summary["month_to_date"]["achievement_pct"] == "100.0000"
+    assert personal_summary["month_to_date"]["task_count"] == 1
     assert day_sources[0]["task_id"] == task.pk
     assert mtd_sources[0]["task_id"] == task.pk
 
