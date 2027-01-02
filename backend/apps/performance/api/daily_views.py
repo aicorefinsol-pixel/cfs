@@ -19,6 +19,7 @@ from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.accounts import roles
 from apps.clients.confidentiality import AggregateAccess
 from apps.core.errors import FieldValidationError
 from apps.core.timeutils import now_ist
@@ -83,6 +84,34 @@ class DailyAccessView(APIView):
     )
     def get(self, request):
         return Response(daily.access(request.user))
+
+
+class DigitalMarketingSelfPermission(BasePermission):
+    """Only Digital Marketing users may use the restricted personal summary."""
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(
+            user
+            and user.is_authenticated
+            and user.is_active
+            and user.groups.filter(name=roles.DIGITAL_MARKETING_EXECUTIVE).exists()
+        )
+
+
+@extend_schema(tags=[TAG])
+class MyDailySummaryView(APIView):
+    """Safe self-only aggregate for Digital Marketing users."""
+
+    permission_classes = [DigitalMarketingSelfPermission]
+
+    @extend_schema(
+        parameters=[DATE],
+        responses={200: OpenApiTypes.OBJECT},
+        summary="My own task counts and daily responsibility-task credits only",
+    )
+    def get(self, request):
+        return Response(daily.self_summary(request.user, _day(request)))
 
 
 @extend_schema(tags=[TAG])

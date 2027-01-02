@@ -10,8 +10,12 @@ interface PendingMonth { id: number; year: number; month: number; }
 
 const KEY = ["performance", "blind-acknowledgements"];
 
-/** For a user who may not see KRA information: acknowledge a finalized month without seeing it. */
-export function DataBlindAcknowledgement() {
+/** Acknowledge a finalized month without exposing its hidden review details. */
+export function DataBlindAcknowledgement({
+  headlineScoreVisible = false,
+}: {
+  headlineScoreVisible?: boolean;
+}) {
   const qc = useQueryClient();
   const pending = useQuery({ queryKey: KEY, queryFn: () => api<PendingMonth[]>("/performance/my/kra-acknowledgements/") });
   const acknowledge = useMutation({
@@ -23,7 +27,9 @@ export function DataBlindAcknowledgement() {
       <Stack spacing={1}>
         <Typography variant="h6" component="h3">KRA acknowledgement</Typography>
         <Typography variant="body2" color="text.secondary">
-          Your KRA results are not available to your account. You can still acknowledge a finalized month; this does not show or change any result.
+          {headlineScoreVisible
+            ? "Your monthly headline score is shown above. Detailed KPI/component breakdowns and annual totals remain unavailable. Acknowledging a finalized month does not change its result."
+            : "Your KRA results are not available to your account. You can still acknowledge a finalized month; this does not show or change any result."}
         </Typography>
         {pending.isError && <ApiErrorAlert error={pending.error} />}
         <ApiErrorAlert error={acknowledge.error} />

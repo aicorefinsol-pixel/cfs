@@ -39,6 +39,7 @@ from apps.tasks.tests.conftest import new_task  # noqa: F401  (shared fixture)
 
 pytestmark = pytest.mark.django_db
 ME = "/api/v1/performance/daily/me/"
+SUMMARY = "/api/v1/performance/daily/me/summary/"
 REMARKS = "/api/v1/performance/daily/me/remarks/"
 TEAM = "/api/v1/performance/daily/employees/"
 ACCESS = "/api/v1/performance/daily/access/"
@@ -142,6 +143,36 @@ def test_the_access_endpoint_tells_what_the_caller_may_open(rm_env, client_for, 
     }
     hr = get(client_for, cast_of_roles["hr"], ACCESS, day=None).json()
     assert hr["self"] is False and hr["team"] is True  # HR reads others, has no own record here
+
+
+def test_dm_can_read_only_the_safe_self_summary(rm_env, client_for, cast_of_roles):
+    user = cast_of_roles["dm"]
+    EmployeeFactory(
+        user=user,
+        email=user.email,
+        full_name="Digital Marketing Employee",
+        department=rm_env.rm.department,
+        date_of_joining=date(2026, 1, 1),
+    )
+
+    response = get(client_for, user, SUMMARY)
+    assert response.status_code == 200, response.content
+    assert get(client_for, cast_of_roles["rm"], SUMMARY).status_code == 403
+    assert response.json() == {
+        "date": DAY,
+        "tasks": {
+            "completed_on_day": 0,
+            "completed_month_to_date": 0,
+            "overdue_now": 0,
+            "open_now": 0,
+        },
+        "task_credit_status": "NO_ACTIVE_PLAN",
+        "task_kpis": [],
+    }
+
+    # The full KRA daily view and other employees' data remain unavailable to DM.
+    assert get(client_for, user, ME).status_code == 403
+    assert get(client_for, user, TEAM).status_code == 403
 
 
 def test_anonymous_callers_get_nothing(rm_env, api_client):

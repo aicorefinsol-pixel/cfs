@@ -62,7 +62,7 @@ import hashlib
 import json
 import logging
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from fractions import Fraction
 
@@ -74,7 +74,7 @@ from rest_framework import status
 from apps.audit.models import AuditLog
 from apps.audit.services import record
 from apps.core.errors import AppError, ConflictError, FieldValidationError
-from apps.core.timeutils import to_ist
+from apps.core.timeutils import ist_datetime, to_ist
 from apps.leave import services as leave_services
 from apps.leave import snapshots as leave_snapshots
 from apps.leave.models import DayStatus, LeaveRequestDay
@@ -1226,6 +1226,149 @@ def own_employee_record(user):
     from apps.org.selectors import own_employee
 
     return own_employee(user)
+
+
+def _self_task_credit_figures(item, day: date) -> dict:
+    """Employee-safe daily and MTD counts/achievement for one task-credit KPI line."""
+
+    def summarize(window):
+        components = window["components"]
+        return {
+            "achievement_pct": window["achievement_pct"],
+            "task_count": sum(row["task_count"] for row in components),
+            "on_time_count": sum(row["on_time_count"] for row in components),
+            "late_count": sum(row["late_count"] for row in components),
+            "overdue_count": sum(row["overdue_count"] for row in components),
+        }
+
+    daily, _ = _task_credit_window(item, day, month_to_date=False)
+    month_to_date, _ = _task_credit_window(item, day, month_to_date=True)
+    return {
+        "daily": summarize(daily),
+        "month_to_date": summarize(month_to_date),
+    }
+
+
+def _self_task_credit_progress(employee, day: date, now: datetime, allowed_task_ids: set[int]):
+    """Daily task credits for a privacy-filtered self-summary.
+
+    Never evaluates numeric/monthly KPIs.
+    """
+    first, last = month_bounds(day.year, day.month)
+    targets = tr.resolve_targets(employee, day)
+    if targets.plan_state != "ACTIVE":
+        return "NO_ACTIVE_PLAN", []
+
+    version = config_services.resolve_plan(employee, last).version
+    task_lines = [line for line in _plan_lines(version) if _is_task_credit_line(line)]
+    if not task_lines:
+        return "NO_TASK_CREDIT_KPIS", []
+
+    task_line_ids = {line.kpi_id for line in task_lines}
+    context = _context(employee, first, day, now)
+    try:
+        items = kra_engine.evaluate(
+            employee,
+            version,
+            first,
+            last,
+            context.cutoff,
+            {},
+            context.cutoff,
+            kpi_ids=task_line_ids,
+            allowed_task_ids=allowed_task_ids,
+        )
+    except kra_engine.VerificationConfigurationError as exc:
+        logger.warning(
+            "Personal daily task-credit summary refused for employee %s on %s: %s",
+            employee.pk,
+            day,
+            exc,
+        )
+        return "UNAVAILABLE", []
+
+    summaries = []
+    for item in items:
+        summaries.append(
+            {
+                "kpi_code": item["line"].kpi.code,
+                "kpi_name": item["line"].kpi.name,
+                **_self_task_credit_figures(item, day),
+            }
+        )
+    return "AVAILABLE", summaries
+
+
+def self_summary(user, day: date, now: datetime | None = None) -> dict:
+    """Safe personal task summary. It exposes counts and daily task-credit percentages only.
+
+    Task rows are first passed through the normal task visibility selector, which removes
+    RM-internal client tasks for Digital Marketing users. The engine receives only those task
+    ids, so hidden tasks cannot affect the returned task-credit counts or percentages.
+    """
+    from apps.sla.models import ClockKind
+    from apps.tasks import selectors as task_selectors
+    from apps.tasks.models import TaskStatus
+    from apps.tasks.policy import OPEN_STATUSES
+
+    employee = own_employee_record(user)
+    if employee is None:
+        raise NotInDailyProgress()
+
+    now = now or timezone.now()
+    today = to_ist(now).date()
+    if day > today:
+        raise FieldValidationError(
+            fields={"date": ["Daily progress is not available for future dates."]}
+        )
+    if day < EARLIEST_DATE:
+        raise FieldValidationError(fields={"date": [f"Use a date from {EARLIEST_DATE}."]})
+
+    visible_assigned = task_selectors.visible_tasks(user).filter(assigned_to=employee)
+    open_tasks = visible_assigned.filter(status__in=OPEN_STATUSES)
+    open_count = open_tasks.count()
+    overdue_count = (
+        open_tasks.filter(
+            sla_clocks__kind=ClockKind.RESOLUTION,
+            sla_clocks__is_current=True,
+            sla_clocks__stopped_at__isnull=True,
+            sla_clocks__due_at__lt=now,
+        )
+        .distinct()
+        .count()
+    )
+
+    month_start = ist_datetime(day.replace(day=1), time.min)
+    day_start = ist_datetime(day, time.min)
+    next_day_start = ist_datetime(day + timedelta(days=1), time.min)
+    completed_on_day = visible_assigned.filter(
+        status=TaskStatus.COMPLETED,
+        completed_at__gte=day_start,
+        completed_at__lt=next_day_start,
+    ).count()
+    completed_month_to_date = visible_assigned.filter(
+        status=TaskStatus.COMPLETED,
+        completed_at__gte=month_start,
+        completed_at__lt=next_day_start,
+    ).count()
+
+    task_credit_status, task_kpis = _self_task_credit_progress(
+        employee,
+        day,
+        now,
+        set(visible_assigned.values_list("pk", flat=True)),
+    )
+    return {
+        "date": day.isoformat(),
+        "tasks": {
+            "completed_on_day": completed_on_day,
+            "completed_month_to_date": completed_month_to_date,
+            "open_now": open_count,
+            "overdue_now": overdue_count,
+        },
+        "task_credit_status": task_credit_status,
+        "task_kpis": task_kpis,
+    }
 
 
 def read_scope(user):

@@ -1688,6 +1688,30 @@ export interface DailyProgressView {
   generated_at: string; month_locked: boolean; closed_snapshot: DailyClosedSnapshot | null;
   snapshot_history: DailySnapshotRevision[]; remark_history: DailyRemarkVersion[];
 }
+export interface DailySelfTaskFigures {
+  achievement_pct: string | null;
+  task_count: number;
+  on_time_count: number;
+  late_count: number;
+  overdue_count: number;
+}
+export interface DailySelfTaskKpi {
+  kpi_code: string;
+  kpi_name: string;
+  daily: DailySelfTaskFigures;
+  month_to_date: DailySelfTaskFigures;
+}
+export interface DailySelfSummary {
+  date: string;
+  tasks: {
+    completed_on_day: number;
+    completed_month_to_date: number;
+    overdue_now: number;
+    open_now: number;
+  };
+  task_credit_status: "AVAILABLE" | "NO_ACTIVE_PLAN" | "NO_TASK_CREDIT_KPIS" | "UNAVAILABLE";
+  task_kpis: DailySelfTaskKpi[];
+}
 export interface DailyTeamKpi {
   kpi_code: string; status: DailyKpiStatus; daily_target: string | null; daily_actual: string | null;
   month_to_date_expected: string | null; month_to_date_actual: string | null; month_to_date_achievement_pct: string | null;

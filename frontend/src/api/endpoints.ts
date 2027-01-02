@@ -1,6 +1,6 @@
 import { api, apiUpload } from "./apiClient";
 import type { CalendarChange, CalendarMonth, PipelineDetail, PipelineList, PipelineMeeting, PipelineScoring, PipelineProduct, PipelineProposal, SourceAnalytics, SourceJourney } from "./types";
-import type { DailyAccess, DailyProgressView, DailyRemarkInput, DailyRemarkSaved, DailyTeamView } from "./types";
+import type { DailyAccess, DailyProgressView, DailyRemarkInput, DailyRemarkSaved, DailySelfSummary, DailyTeamView } from "./types";
 import type { LoginHistoryEntry } from "./types";
 import type { ActivityContextRow, PortfolioChangeRow, ReviewHistoryRow, FlowParams, FlowReport, ReviewScheduleRow, ReviewScheduleState, AppNotification, AssigneeOption, AuditEntry, CommandCenterEmployeeDetail, CommandCenterFilters, CommandCenterHealth, CommandCenterSummary, SlaAttention, DailyActivityList, EmployeeAssignedTasks, EmployeeDailyActivities, OperationsSummary, OwnerAssignmentResult, ResponsibilitySetupResult, TeamOperationsSummary, CalendarDayKind, CompanyCalendar, DailyLogin, Department, DepartmentInput, Employee, EmployeeInput, EmployeeUpdateInput, Me, OverdueCase, OverdueCaseFilters, OverdueDecisionInput, OverdueReasonInput, OverdueReviewInput, Paginated, OwnResponsibility, RecurringSchedule, Responsibility, ResponsibilityInput, ResponsibilityOwner, ResponsibilitySetupInput, Role, ScheduleCreateInput, ScheduleOccurrence, Task, TaskAttachment, TaskComment, TaskCategory, TaskCreateInput, TaskDetail, TaskSla, TaskTemplate, TaskView, SlaPreviewInput, User, UserCreateInput, UserUpdateInput,AssignableLeadRm,
 CallLogInput,
@@ -523,6 +523,7 @@ export const optionListsApi = {
 export const dailyProgressApi = {
   access: () => api<DailyAccess>("/performance/daily/access/"),
   me: (date?: string) => api<DailyProgressView>("/performance/daily/me/", { query: { date } }),
+  selfSummary: (date?: string) => api<DailySelfSummary>("/performance/daily/me/summary/", { query: { date } }),
   saveRemark: (input: DailyRemarkInput) => api<DailyRemarkSaved>("/performance/daily/me/remarks/", { method: "PUT", body: input }),
   team: (date?: string, department?: number | string) => api<DailyTeamView>("/performance/daily/employees/", { query: { date, department } }),
   employee: (id: number, date?: string) => api<DailyProgressView>(`/performance/daily/employees/${id}/`, { query: { date } }),

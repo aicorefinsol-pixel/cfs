@@ -7,6 +7,9 @@ import { ActionCenterCards } from "../features/actionCenter/ActionCenterCards";
 import { UpcomingScheduleCard } from "../features/schedule/UpcomingScheduleCard";
 import { RmDailySummary } from "../features/crm/RmDailySummary";
 import { MyPerformance } from "../features/performance/MyPerformance";
+import { MyDMSelfPerformance } from "../features/performance/MyDMSelfPerformance";
+import { MyDailyTaskSummary } from "../features/dailyProgress/MyDailyTaskSummary";
+import { istToday } from "../app/businessDate";
 
 /** Home: a welcome, the signed-in roles and (Phase 7.4) my own KRA performance, for every role
  * whose login is linked to an employee record. RMs (crm.work_own_activities) also get their
@@ -29,7 +32,14 @@ export function HomePage() {
       {hasPerm(PERM.workOwnActivities) && <RmDailySummary />}
       {hasPerm(PERM.workOwnActivities) && <UpcomingScheduleCard />}
       {actionCenterEnabled() && hasPerm(PERM.workOwnLeads) && <ActionCenterCards />}
-      <MyPerformance />
+      {user.roles.includes("Digital Marketing Executive") && (
+        <MyDailyTaskSummary date={istToday()} title="My today's performance" showLink />
+      )}
+      {user.roles.includes("Digital Marketing Executive") ? (
+        <MyDMSelfPerformance />
+      ) : (
+        <MyPerformance />
+      )}
     </Stack>
   );
 }

@@ -7,6 +7,7 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
+from django.contrib.auth.models import Group
 
 from apps.accounts import roles
 from apps.performance import employee_performance as mine
@@ -244,6 +245,48 @@ def test_history_and_annual_count_the_same_finalized_months(ops, client_for):
     annual = _get(client, "annual/", year=2026).json()
     assert finalized == {m["id"] for m in annual["months"]} == {january.pk, march.pk}
     assert _get(client, f"kra-months/{january.pk}/").status_code == 200
+
+
+def test_digital_marketing_sees_only_its_own_monthly_headline_score(month, hr, client_for):
+    _, employee, record = month
+    user = employee.user
+    api = client_for(user)
+    url = "/api/v1/performance/my/kra-scores/"
+
+    # The narrow endpoint is role-gated; an ordinary employee cannot use it.
+    assert api.get(url).status_code == 403
+
+    group, _ = Group.objects.get_or_create(name=roles.DIGITAL_MARKETING_EXECUTIVE)
+    user.groups.add(group)
+    api = client_for(user)
+
+    record = _submitted(record, hr)  # KRA review must be submitted before HR finalizes it.
+    record = review.finalize(actor=hr, performance=record, version=_fresh(record).version)
+    response = api.get(url, {"employee": 999999})
+    assert response.status_code == 200, response.content
+    assert response.json() == [
+        {
+            "id": record.pk,
+            "year": 2026,
+            "month": 11,
+            "state": "FINALIZED",
+            "scaled_total": "9.176471",
+            "band": "High Performer",
+        }
+    ]
+
+    # No breakdown, annual aggregate or team/other-employee result is granted by the exception.
+    assert api.get("/api/v1/performance/my/kra-months/").status_code == 403
+    assert api.get(f"/api/v1/performance/my/kra-months/{record.pk}/").status_code == 403
+    assert api.get("/api/v1/performance/my/annual/", {"year": 2026}).status_code == 403
+    assert api.get("/api/v1/performance/months/").status_code == 403
+
+
+def test_digital_marketing_without_an_employee_record_has_no_headline_scores(make_user, client_for):
+    user = make_user(roles.DIGITAL_MARKETING_EXECUTIVE)
+    response = client_for(user).get("/api/v1/performance/my/kra-scores/")
+    assert response.status_code == 404
+    assert response.json()["code"] == "no_employee_record"
 
 
 # --- decision 1 of the plan: the approved annual figures ------------------------------------

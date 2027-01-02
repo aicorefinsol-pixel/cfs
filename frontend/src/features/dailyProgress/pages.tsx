@@ -30,6 +30,7 @@ import {
 } from "react-router-dom";
 
 import { departmentsApi } from "../../api/endpoints";
+import { useAuth } from "../../app/AuthProvider";
 import { istToday } from "../../app/businessDate";
 import { PageHeader } from "../../components/PageHeader";
 import { formatBusinessDate } from "../../components/DateTimeText";
@@ -42,6 +43,7 @@ import {
 } from "./api";
 
 import { DayView } from "./DayView";
+import { MyDailyTaskSummary } from "./MyDailyTaskSummary";
 
 import {
   amount,
@@ -136,6 +138,29 @@ function Failure({ error }: { error: unknown }) {
 /* -------------------------------------------------------------------------- */
 
 export function MyDailyProgressPage() {
+  const { user } = useAuth();
+  if (user?.roles.includes("Digital Marketing Executive")) {
+    return <DigitalMarketingDailyProgressPage />;
+  }
+  return <StandardMyDailyProgressPage />;
+}
+
+function DigitalMarketingDailyProgressPage() {
+  const [date, setDate, today] = useDay();
+  return (
+    <Stack spacing={2}>
+      <PageHeader
+        eyebrow="Performance"
+        title="My daily progress"
+        subtitle="A personal summary of your visible assigned work and daily task credits. Official monthly KRA scores and confidential client details are not shown here."
+        actions={<DateField date={date} today={today} onChange={setDate} />}
+      />
+      <MyDailyTaskSummary date={date} title="My daily task performance" />
+    </Stack>
+  );
+}
+
+function StandardMyDailyProgressPage() {
   const [date, setDate, today] = useDay();
   const day = useMyDay(date);
 

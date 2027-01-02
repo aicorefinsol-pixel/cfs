@@ -31,6 +31,28 @@ import {
 const open = (date = DAY) => renderApp(`/daily-progress?date=${date}`);
 
 describe("My daily progress", () => {
+  it("shows the DM-safe personal summary rather than the full KRA daily view", async () => {
+    server.use(signedInAs("Digital Marketing Executive"));
+    const requested: string[] = [];
+    server.use(http.get("*/api/v1/performance/daily/me/summary/", ({ request }) => {
+      requested.push(new URL(request.url).pathname);
+      return HttpResponse.json({
+        date: DAY,
+        tasks: { completed_on_day: 1, completed_month_to_date: 5, overdue_now: 1, open_now: 3 },
+        task_credit_status: "NO_TASK_CREDIT_KPIS",
+        task_kpis: [],
+      });
+    }));
+    open();
+    const card = await screen.findByRole("region", { name: "My daily task performance" });
+    await within(card).findByText("Completed on date");
+    expect(within(card).getByText("Completed on date")).toBeInTheDocument();
+    expect(within(card).getByText("Open now")).toBeInTheDocument();
+    expect(within(card).getByText("Overdue now")).toBeInTheDocument();
+    expect(requested).toContain("/api/v1/performance/daily/me/summary/");
+    expect(requested).not.toContain("/api/v1/performance/daily/me/");
+  });
+
   it("defaults to today's IST business date", async () => {
     const seen: string[] = [];
     serveMe(view({ is_today: true, date: istToday() }), seen);

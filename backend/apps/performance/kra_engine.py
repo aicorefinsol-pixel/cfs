@@ -788,14 +788,21 @@ def evaluate(
     now: datetime | None = None,
     *,
     kpi_ids: set[int] | None = None,
+    allowed_task_ids: set[int] | None = None,
 ):
     """All component and KPI results of the month (no writes). previous_manual maps a
-    MANUAL_ENTRY component id to the HR entry kept from an earlier calculation."""
+    MANUAL_ENTRY component id to the HR entry kept from an earlier calculation.
+
+    allowed_task_ids optionally narrows task evidence for a privacy-filtered personal summary;
+    scheduled generation-gap evidence remains responsibility-scoped and contains no task detail.
+    """
     start, end = _period_window(period_start, period_end)
     credits = Credits(version.credit_on_time, version.credit_late, version.credit_overdue)
     joined = employee.date_of_joining
     on_leave = _leave_days(employee, period_start, period_end)
     tasks = month_tasks(employee, start, end, cutoff, now)
+    if allowed_task_ids is not None:
+        tasks = [(task, facts) for task, facts in tasks if task.pk in allowed_task_ids]
     overrides = defaultdict(lambda: (set(), set()))
     for row in ManualTaskOverride.objects.filter(task_id__in=[t.pk for t, _ in tasks]):
         overrides[row.task_id][0 if row.action == OverrideAction.INCLUDE else 1].add(
