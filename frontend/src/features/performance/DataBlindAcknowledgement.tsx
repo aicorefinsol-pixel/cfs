@@ -10,7 +10,7 @@ interface PendingMonth { id: number; year: number; month: number; }
 
 const KEY = ["performance", "blind-acknowledgements"];
 
-/** For a user who may not see KRA information: acknowledge a finalized month without seeing it. */
+/** Acknowledge a finalized month without exposing its hidden review details. */
 export function DataBlindAcknowledgement({
   headlineScoreVisible = false,
 }: {
