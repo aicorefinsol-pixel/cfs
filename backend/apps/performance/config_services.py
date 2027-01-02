@@ -5,11 +5,13 @@ same transaction. NOTHING here calculates a month (the KRA engine arrives in Pha
 Rules:
 - HR prepares (configure_kpis), Admin approves: activate / retire (approve_kpi_config); the
   API layer checks who, these services check what.
-- HR-restricted configuration (plans, scoring rules, band schemes): only HR
-  (configure_hr_kpis) prepares and edits it; activation needs a DIFFERENT approver holding
+- HR-restricted plan definitions, scoring rules, band schemes and employee overrides: only
+  HR (configure_hr_kpis) prepares and edits them; activation needs a DIFFERENT approver holding
   approve_kpi_config, never one of its preparers, and recorded HR preparation (an untouched
-  seeded draft is refused). Retirement needs an independent approver too. Approving never
-  grants access to HR employees' KRA months.
+  seeded draft is refused). Retirement needs an independent approver too.
+- Narrow Admin exception: an active Admin holding both configure_kpis and approve_kpi_config may
+  add or end only the HR department + HR system-role default for the registered HR_KRA family.
+  This does not grant access to HR plan definitions, overrides or HR employees' KRA months.
 - KRA configuration is editable only while DRAFT; ACTIVE / RETIRED rows are immutable (also at
   model level). A change needs a new version ("clone"). Activation needs a FUTURE effective
   date and complete configuration; incomplete drafts may be saved.
@@ -378,6 +380,38 @@ def require_department_authority(actor, department, *, action: str) -> None:
         code = Department.objects.filter(pk=department).values_list("code", flat=True).first()
     if code == perms.HR_DEPARTMENT_CODE and not actor.has_perm(perms.CONFIGURE_HR_KPIS):
         _refuse_hr(actor, action, f"department:{code}")
+
+
+def _admin_can_manage_hr_plan_default(actor, department, role, configuration: str) -> bool:
+    """Narrow Admin exception: manage only the HR department's HR-role -> HR_KRA default.
+
+    Admin must hold both ordinary KPI configuration and activation authority. This does not
+    grant HR plan-definition, scoring-rule, band-scheme, employee-override or KRA-month access.
+    """
+    if actor is None or not actor.is_active:
+        return False
+    if not actor.groups.filter(name=roles.ADMIN).exists():
+        return False
+    if not (actor.has_perm(perms.CONFIGURE_KPIS) and actor.has_perm(perms.APPROVE_KPI_CONFIG)):
+        return False
+    if getattr(role, "name", role) != roles.HR:
+        return False
+
+    department_code = getattr(department, "code", None)
+    if department_code is None:
+        department_code = (
+            Department.objects.filter(pk=department).values_list("code", flat=True).first()
+        )
+    if department_code != perms.HR_DEPARTMENT_CODE:
+        return False
+
+    from .models import KPIPlanFamily
+
+    return KPIPlanFamily.objects.filter(
+        code=configuration,
+        department__code=perms.HR_DEPARTMENT_CODE,
+        is_hr_restricted=True,
+    ).exists()
 
 
 def require_shared_authority(actor, *, rule=None, scheme=None, action: str) -> None:
@@ -2700,9 +2734,11 @@ def create_plan_default(
         "create_plan_default",
         entity_id=f"{getattr(department, 'pk', department)}:{group.name}",
     )
-    require_department_authority(actor, department, action="create_plan_default")
     configuration = _kra_family(configuration)
-    require_family_authority(actor, configuration, action="create_plan_default")
+    admin_hr_default = _admin_can_manage_hr_plan_default(actor, department, group, configuration)
+    if not admin_hr_default:
+        require_department_authority(actor, department, action="create_plan_default")
+        require_family_authority(actor, configuration, action="create_plan_default")
     if configuration == RM_KRA_FAMILY and getattr(department, "code", None) != RM_DEPARTMENT_CODE:
         _audit(
             "rm_plan_default_refused",
@@ -2730,12 +2766,23 @@ def create_plan_default(
             effective_to=effective_to,
             created_by=actor,
         )
-        _audit("default_created", "kpi_plan_default", row.pk, actor, new=_default_snapshot(row))
+        _audit(
+            "default_created",
+            "kpi_plan_default",
+            row.pk,
+            actor,
+            new=_default_snapshot(row),
+            extra={"admin_hr_default_scope": True} if admin_hr_default else None,
+        )
     return row
 
 
 def end_plan_default(*, actor, default, last_day: date) -> KPIPlanDefault:
-    require_department_authority(actor, default.department_id, action="end_plan_default")
+    admin_hr_default = _admin_can_manage_hr_plan_default(
+        actor, default.department_id, default.role, default.configuration
+    )
+    if not admin_hr_default:
+        require_department_authority(actor, default.department_id, action="end_plan_default")
     self_review.check_default(
         actor, default.department_id, default.role.name, "end_plan_default", entity_id=default.pk
     )
@@ -2758,6 +2805,7 @@ def end_plan_default(*, actor, default, last_day: date) -> KPIPlanDefault:
             actor,
             old=old,
             new={"effective_to": last_day.isoformat()},
+            extra={"admin_hr_default_scope": True} if admin_hr_default else None,
         )
     return row
 
