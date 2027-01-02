@@ -861,6 +861,24 @@ def test_daily_task_credit_uses_the_kra_business_date_and_respects_kpi_filter(
     assert credit_rows[0].business_date == date(2026, 11, 2)
     assert credit_rows[0].outcome == kra_engine.TaskOutcome.ON_TIME
 
+    hidden_items = kra_engine.evaluate(
+        emp,
+        plan,
+        date(2026, 11, 1),
+        date(2026, 11, 30),
+        cutoff,
+        {},
+        cutoff,
+        kpi_ids={line.kpi_id},
+        allowed_task_ids=set(),
+    )
+    assert len(hidden_items) == 1
+    assert not any(
+        row.task_id == task.pk
+        for outcome in hidden_items[0]["outcomes"]
+        for row in outcome.rows
+    )
+
     previous, previous_sources = daily_progress._task_credit_window(
         items[0], date(2026, 11, 1), month_to_date=False
     )

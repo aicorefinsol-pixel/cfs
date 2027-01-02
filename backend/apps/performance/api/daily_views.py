@@ -86,6 +86,21 @@ class DailyAccessView(APIView):
 
 
 @extend_schema(tags=[TAG])
+class MyDailySummaryView(APIView):
+    """Safe self-only aggregate for roles that cannot read the full KRA daily view."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        parameters=[DATE],
+        responses={200: OpenApiTypes.OBJECT},
+        summary="My own task counts and daily responsibility-task credits only",
+    )
+    def get(self, request):
+        return Response(daily.self_summary(request.user, _day(request)))
+
+
+@extend_schema(tags=[TAG])
 class MyDailyProgressView(APIView):
     permission_classes = [IsAuthenticated, AggregateAccess]  # own linked employee record only
 

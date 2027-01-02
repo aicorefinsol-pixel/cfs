@@ -14,6 +14,7 @@ import type { DailyRemarkInput } from "../../api/types";
 export const dailyKeys = {
   access: ["daily-progress", "access"] as const,
   me: (date: string) => ["daily-progress", "me", date] as const,
+  selfSummary: (date: string) => ["daily-progress", "self-summary", date] as const,
   team: (date: string, department: string) => ["daily-progress", "team", date, department] as const,
   employee: (id: number, date: string) => ["daily-progress", "employee", id, date] as const,
 };
@@ -24,6 +25,14 @@ export function useDailyAccess() {
     retry: (count, error) => !(error instanceof ApiError) && count < 2,
   });
 }
+
+export const useMySelfSummary = (date: string) =>
+  useQuery({
+    queryKey: dailyKeys.selfSummary(date),
+    queryFn: () => dailyProgressApi.selfSummary(date),
+    staleTime: 30_000,
+    retry: (count, error) => !(error instanceof ApiError) && count < 2,
+  });
 
 export const useMyDay = (date: string) =>
   useQuery({

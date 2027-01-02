@@ -351,6 +351,11 @@ urlpatterns = [
         daily.DailyAccessView.as_view(),
         name="performance-daily-access",
     ),
+    path(
+        "performance/daily/me/summary/",
+        daily.MyDailySummaryView.as_view(),
+        name="performance-daily-me-summary",
+    ),
     path("performance/daily/me/", daily.MyDailyProgressView.as_view(), name="performance-daily-me"),
     path(
         "performance/daily/me/remarks/",
