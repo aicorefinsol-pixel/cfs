@@ -55,7 +55,9 @@ class KraMyHeadlineScoresView(GenericAPIView):
     pagination_class = None
 
     @extend_schema(
-        responses={200: s.KraMyHeadlineScoreRowSerializer(many=True), **_ERRORS, 403: ErrorSerializer},
+        responses={
+            200: s.KraMyHeadlineScoreRowSerializer(many=True), **_ERRORS, 403: ErrorSerializer
+        },
         operation_id="performance_my_kra_headline_scores",
         summary="My own monthly headline KRA scores (Digital Marketing only)",
     )
