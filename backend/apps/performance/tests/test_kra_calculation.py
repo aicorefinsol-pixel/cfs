@@ -874,9 +874,7 @@ def test_daily_task_credit_uses_the_kra_business_date_and_respects_kpi_filter(
     )
     assert len(hidden_items) == 1
     assert not any(
-        row.task_id == task.pk
-        for outcome in hidden_items[0]["outcomes"]
-        for row in outcome.rows
+        row.task_id == task.pk for outcome in hidden_items[0]["outcomes"] for row in outcome.rows
     )
 
     previous, previous_sources = daily_progress._task_credit_window(
