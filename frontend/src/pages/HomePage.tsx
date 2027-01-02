@@ -7,6 +7,7 @@ import { ActionCenterCards } from "../features/actionCenter/ActionCenterCards";
 import { UpcomingScheduleCard } from "../features/schedule/UpcomingScheduleCard";
 import { RmDailySummary } from "../features/crm/RmDailySummary";
 import { MyPerformance } from "../features/performance/MyPerformance";
+import { MyDMSelfPerformance } from "../features/performance/MyDMSelfPerformance";
 import { MyDailyTaskSummary } from "../features/dailyProgress/MyDailyTaskSummary";
 import { istToday } from "../app/businessDate";
 
@@ -34,7 +35,11 @@ export function HomePage() {
       {user.roles.includes("Digital Marketing Executive") && (
         <MyDailyTaskSummary date={istToday()} showLink />
       )}
-      <MyPerformance />
+      {user.roles.includes("Digital Marketing Executive") ? (
+        <MyDMSelfPerformance />
+      ) : (
+        <MyPerformance />
+      )}
     </Stack>
   );
 }
