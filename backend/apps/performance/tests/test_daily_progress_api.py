@@ -157,6 +157,7 @@ def test_dm_can_read_only_the_safe_self_summary(rm_env, client_for, cast_of_role
 
     response = get(client_for, user, SUMMARY)
     assert response.status_code == 200, response.content
+    assert get(client_for, cast_of_roles["rm"], SUMMARY).status_code == 403
     assert response.json() == {
         "date": DAY,
         "tasks": {
