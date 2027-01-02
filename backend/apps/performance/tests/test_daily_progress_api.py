@@ -162,7 +162,7 @@ def test_dm_can_read_only_the_safe_self_summary(rm_env, client_for, cast_of_role
         "date": DAY,
         "tasks": {
             "completed_on_day": 0,
-            "pending_now": 0,
+            "completed_month_to_date": 0,
             "overdue_now": 0,
             "open_now": 0,
         },
