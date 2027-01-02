@@ -179,8 +179,8 @@ describe("Digital Marketing Home daily task summary", () => {
     })));
     renderApp("/");
     const card = await screen.findByRole("region", { name: "My today's performance" });
-    expect(within(card).getByText("Completed today")).toBeInTheDocument();
-    expect(within(card).getByText("Completed this month")).toBeInTheDocument();
+    expect(within(card).getByText("Completed on date")).toBeInTheDocument();
+    expect(within(card).getByText("Completed month-to-date")).toBeInTheDocument();
     expect(within(card).getByText("Open now")).toBeInTheDocument();
     expect(within(card).getByText("Overdue now")).toBeInTheDocument();
     expect(within(card).getByText("Daily responsibility tasks")).toBeInTheDocument();
