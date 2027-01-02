@@ -156,25 +156,38 @@ describe("Digital Marketing Home daily task summary", () => {
     server.use(signedInAs("Digital Marketing Executive"));
     server.use(http.get("*/api/v1/performance/daily/me/summary/", () => HttpResponse.json({
       date: "2027-01-02",
-      tasks: { completed_on_day: 2, pending_now: 3, overdue_now: 1, open_now: 4 },
+      tasks: { completed_on_day: 2, completed_month_to_date: 8, overdue_now: 1, open_now: 4 },
       task_credit_status: "AVAILABLE",
       task_kpis: [{
         kpi_code: "DM_TASKS",
         kpi_name: "Daily responsibility tasks",
-        achievement_pct: "75.0000",
-        task_count: 4,
-        on_time_count: 3,
-        late_count: 1,
-        overdue_count: 0,
+        daily: {
+          achievement_pct: "75.0000",
+          task_count: 4,
+          on_time_count: 3,
+          late_count: 1,
+          overdue_count: 0,
+        },
+        month_to_date: {
+          achievement_pct: "70.0000",
+          task_count: 10,
+          on_time_count: 8,
+          late_count: 2,
+          overdue_count: 0,
+        },
       }],
     })));
     renderApp("/");
     const card = await screen.findByRole("region", { name: "My today's performance" });
-    expect(within(card).getByText("Completed on this date")).toBeInTheDocument();
-    expect(within(card).getByText("Pending now")).toBeInTheDocument();
+    expect(within(card).getByText("Completed today")).toBeInTheDocument();
+    expect(within(card).getByText("Completed this month")).toBeInTheDocument();
+    expect(within(card).getByText("Open now")).toBeInTheDocument();
     expect(within(card).getByText("Overdue now")).toBeInTheDocument();
     expect(within(card).getByText("Daily responsibility tasks")).toBeInTheDocument();
+    expect(within(card).getByText("Daily achievement")).toBeInTheDocument();
+    expect(within(card).getByText("Month-to-date achievement")).toBeInTheDocument();
     expect(within(card).getByText("75.0%")).toBeInTheDocument();
-    expect(within(card).getByText(/not the official monthly KRA score/)).toBeInTheDocument();
+    expect(within(card).getByText("70.0%")).toBeInTheDocument();
+    expect(within(card).getByText(/official monthly KRA score is not shown/)).toBeInTheDocument();
   });
 });
