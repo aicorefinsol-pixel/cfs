@@ -260,6 +260,7 @@ def test_digital_marketing_sees_only_its_own_monthly_headline_score(month, hr, c
     user.groups.add(group)
     api = client_for(user)
 
+    record = _submitted(record, hr)  # KRA review must be submitted before HR finalizes it.
     record = review.finalize(actor=hr, performance=record, version=_fresh(record).version)
     response = api.get(url, {"employee": 999999})
     assert response.status_code == 200, response.content
