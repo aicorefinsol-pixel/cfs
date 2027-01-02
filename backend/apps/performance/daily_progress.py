@@ -101,6 +101,7 @@ from .models import (
     KPIWeight,
     MonthlyPerformance,
     PerformanceStatus,
+    TaskOutcome,
 )
 from .services import _period_window, month_bounds
 
@@ -112,6 +113,7 @@ EARLIEST_DATE = date(2020, 1, 1)
 MAX_REMARK = 2000
 PLACES = 6  # amounts, targets, weights; percentages use 4 (display / serialization only)
 PCT = 4
+TASK_CREDIT_FORMULA_VERSION = "daily-task-credit/1"
 
 SUPPORTED = "SUPPORTED"
 UNSUPPORTED = "UNSUPPORTED"
@@ -359,6 +361,163 @@ def _plan_lines(version):
     )
 
 
+def _is_task_credit_line(line) -> bool:
+    """A task-credit line consists entirely of responsibility-task components."""
+    components = list(line.components.all())
+    return bool(components) and all(
+        component.source_type == ComponentSource.RESPONSIBILITY_TASKS
+        for component in components
+    )
+
+
+def _task_credit_window(item, day: date, *, month_to_date: bool) -> tuple[dict, list]:
+    """Use the KRA engine's classified credits for one day or month-to-date."""
+    component_rows = []
+    parts = []
+    source_records = []
+
+    for outcome in item["outcomes"]:
+        component = outcome.component
+        selected = []
+
+        for credit_row in outcome.rows:
+            business_day = credit_row.business_date
+            if business_day is None:
+                continue
+
+            included = business_day <= day if month_to_date else business_day == day
+            if not included:
+                continue
+
+            selected.append(credit_row)
+            source_records.append(
+                {
+                    "component_id": component.pk,
+                    "task_id": credit_row.task_id,
+                    "occurrence_id": credit_row.occurrence_id,
+                    "business_date": business_day.isoformat(),
+                    "reference": credit_row.reference,
+                    "outcome": credit_row.outcome,
+                    "na_reason": credit_row.na_reason,
+                    "credit": text(credit_row.credit, PLACES),
+                    "deadline_at": (
+                        credit_row.deadline_at.isoformat()
+                        if credit_row.deadline_at else None
+                    ),
+                    "completed_at": (
+                        credit_row.completed_at.isoformat()
+                        if credit_row.completed_at else None
+                    ),
+                }
+            )
+
+        applicable = [row for row in selected if row.applicable]
+        achievement = kra_engine.component_achievement(selected)
+        parts.append((component.pk, component.contribution_share, achievement))
+
+        earned = sum(
+            (row.credit for row in applicable if row.credit is not None),
+            ZERO,
+        )
+
+        component_rows.append(
+            {
+                "component_id": component.pk,
+                "label": (
+                    component.label
+                    or (
+                        component.responsibility.name
+                        if component.responsibility else ""
+                    )
+                    or item["line"].kpi.name
+                ),
+                "contribution_share": text(component.contribution_share, PCT),
+                "normalized_share": None,
+                "task_count": len(selected),
+                "applicable_count": len(applicable),
+                "on_time_count": sum(
+                    row.outcome == TaskOutcome.ON_TIME for row in selected
+                ),
+                "late_count": sum(
+                    row.outcome == TaskOutcome.LATE for row in selected
+                ),
+                "overdue_count": sum(
+                    row.outcome == TaskOutcome.OVERDUE for row in selected
+                ),
+                "excluded_count": sum(not row.applicable for row in selected),
+                "earned_credit": text(earned, PLACES) if applicable else None,
+                "achievement_pct": text(_decimal(achievement), PCT),
+            }
+        )
+
+    achievement, normalized = kra_engine.kpi_achievement(parts)
+
+    for component_row in component_rows:
+        share = normalized.get(component_row["component_id"])
+        component_row["normalized_share"] = (
+            text(_decimal(share), PCT) if share is not None else None
+        )
+
+    score_pct = (
+        kra_engine.score_pct(item["line"].scoring_rule, achievement)
+        if achievement is not None else None
+    )
+
+    summary = {
+        "achievement_pct": text(_decimal(achievement), PCT),
+        "score_pct": text(score_pct, PCT),
+        "components": component_rows,
+    }
+
+    source_records.sort(
+        key=lambda row: (
+            row["business_date"],
+            row["component_id"],
+            row["task_id"] or 0,
+            row["occurrence_id"] or 0,
+        )
+    )
+    return summary, source_records
+
+
+def _task_credit_row(item, day: date) -> dict:
+    """Daily and month-to-date task credit, retaining KRA scoring and source evidence."""
+    line = item["line"]
+    daily, daily_sources = _task_credit_window(
+        item, day, month_to_date=False
+    )
+    mtd, mtd_sources = _task_credit_window(
+        item, day, month_to_date=True
+    )
+
+    status_text = (
+        "CALCULATED"
+        if daily["achievement_pct"] is not None
+        or mtd["achievement_pct"] is not None
+        else "NO_APPLICABLE_TASKS"
+    )
+
+    view_row = {
+        "kpi_id": line.kpi_id,
+        "kpi_code": line.kpi.code,
+        "kpi_name": line.kpi.name,
+        "metric_code": "",
+        "support": "TASK_CREDITS",
+        "status": status_text,
+        "daily": daily,
+        "month_to_date": mtd,
+    }
+
+    result_row = {
+        **view_row,
+        "evidence": {
+            "daily": daily_sources,
+            "month_to_date": mtd_sources,
+        },
+    }
+    return {"view": view_row, "result": result_row}
+
+
 def compute_day(employee, day: date, now: datetime | None = None) -> Computed:
     """Everything the daily view shows for `employee` on `day`, with no writes."""
     now = now or timezone.now()
@@ -389,11 +548,12 @@ def compute_day(employee, day: date, now: datetime | None = None) -> Computed:
         "plan": plan,
         "calendar": None,
         "kpis": [],
+        "task_kpis": [],
         "unsupported_kpis": [],
         "generated_at": now.isoformat(),
     }
     inputs = {"formula_version": FORMULA_VERSION, "date": day.isoformat(), "plan": plan}
-    results = {"kpis": [], "unsupported": []}
+    results = {"kpis": [], "task_kpis": [], "unsupported": []}
     if targets.plan_state != "ACTIVE":
         return Computed(view, inputs, results)
     resolution = config_services.resolve_plan(employee, last)
@@ -439,9 +599,68 @@ def compute_day(employee, day: date, now: datetime | None = None) -> Computed:
     )
     day_ctx = _context(employee, day, day, now)
     mtd_ctx = _context(employee, first, day, now)
-    for line in _plan_lines(version):
+
+    lines = list(_plan_lines(version))
+    task_lines = [line for line in lines if _is_task_credit_line(line)]
+    task_line_ids = {line.kpi_id for line in task_lines}
+    task_items = {}
+    task_error = None
+
+    if task_line_ids:
+        inputs["task_credit_formula_version"] = TASK_CREDIT_FORMULA_VERSION
+        inputs["task_credit_kpi_ids"] = sorted(task_line_ids)
+        try:
+            # Evaluate at the selected day's cutoff. Do not let a later completion
+            # change the result of an earlier business day.
+            task_items = {
+                item["line"].kpi_id: item
+                for item in kra_engine.evaluate(
+                    employee,
+                    version,
+                    first,
+                    last,
+                    mtd_ctx.cutoff,
+                    {},
+                    mtd_ctx.cutoff,
+                    kpi_ids=task_line_ids,
+                )
+            }
+        except kra_engine.VerificationConfigurationError as exc:
+            task_error = str(exc)
+            logger.warning(
+                "Daily task-credit calculation refused for employee %s on %s: %s",
+                employee.pk, day, exc,
+            )
+
+    for line in lines:
         code = tr._metric_code(line)
         header = _line_header(line, code)
+
+        if line.kpi_id in task_line_ids:
+            task_item = task_items.get(line.kpi_id)
+            if task_error or task_item is None:
+                reason = task_error or "The KRA engine returned no task-credit result."
+                row = {
+                    **header,
+                    "support": UNSUPPORTED,
+                    "reason_code": "TASK_CREDIT_CONFIGURATION",
+                    "reason": reason,
+                    "target": None,
+                }
+                view["unsupported_kpis"].append(row)
+                results["unsupported"].append(
+                    {
+                        "kpi_code": row["kpi_code"],
+                        "reason_code": row["reason_code"],
+                        "reason": row["reason"],
+                    }
+                )
+            else:
+                row = _task_credit_row(task_item, day)
+                view["task_kpis"].append(row["view"])
+                results["task_kpis"].append(row["result"])
+            continue
+
         why = unsupported_reason(line, code)
         if why is not None:
             target = targets.for_metric(code) if code else None
@@ -598,6 +817,52 @@ def differences(snapshot_inputs, snapshot_results, inputs, results) -> list:
                 found.append(
                     {"kpi": code, "field": name, "closed": a.get(name), "now": b.get(name)}
                 )
+
+    old_tasks = {r["kpi_code"]: r for r in snapshot_results.get("task_kpis", [])}
+    new_tasks = {r["kpi_code"]: r for r in results.get("task_kpis", [])}
+
+    for code in sorted(set(old_tasks) | set(new_tasks)):
+        if code not in old_tasks or code not in new_tasks:
+            found.append(
+                {
+                    "kpi": code,
+                    "field": "task_credit_presence",
+                    "closed": code in old_tasks,
+                    "now": code in new_tasks,
+                }
+            )
+            continue
+
+        before, after = old_tasks[code], new_tasks[code]
+        for field_name in ("status", "daily", "month_to_date"):
+            if before.get(field_name) != after.get(field_name):
+                found.append(
+                    {
+                        "kpi": code,
+                        "field": f"task_credit_{field_name}",
+                        "closed": before.get(field_name),
+                        "now": after.get(field_name),
+                    }
+                )
+
+        old_evidence = before.get("evidence") or {}
+        new_evidence = after.get("evidence") or {}
+        if old_evidence != new_evidence:
+            found.append(
+                {
+                    "kpi": code,
+                    "field": "task_credit_sources",
+                    "closed": {
+                        period: len(old_evidence.get(period, []))
+                        for period in ("daily", "month_to_date")
+                    },
+                    "now": {
+                        period: len(new_evidence.get(period, []))
+                        for period in ("daily", "month_to_date")
+                    },
+                }
+            )
+
     old_w = {w["date"]: w for w in snapshot_inputs.get("day_weights", [])}
     new_w = {w["date"]: w for w in inputs.get("day_weights", [])}
     for iso in sorted(set(old_w) | set(new_w)):
@@ -692,7 +957,7 @@ def build_day(employee, day: date, now: datetime | None = None, *, own: bool = F
         r.kpi_id: r
         for r in DailyProgressRemark.objects.filter(employee=employee, business_date=day)
     }
-    for row in view["kpis"] + view["unsupported_kpis"]:
+    for row in view["kpis"] + view["task_kpis"] + view["unsupported_kpis"]:
         remark = remarks.get(row["kpi_id"])
         row["remark"] = (
             {
@@ -734,7 +999,10 @@ def save_remark(
     if len(text_value) > MAX_REMARK:
         raise FieldValidationError(fields={"remark": [f"Use at most {MAX_REMARK} characters."]})
     view = compute_day(employee, day, now).view
-    if not any(r["kpi_id"] == kpi_id for r in view["kpis"] + view["unsupported_kpis"]):
+    if not any(
+        r["kpi_id"] == kpi_id
+        for r in view["kpis"] + view["task_kpis"] + view["unsupported_kpis"]
+    ):
         raise ItemNotFound("This KPI is not in your plan for that date.")
     if month_locked(employee, day):
         raise ConflictError(
@@ -1041,6 +1309,47 @@ def team_view(user, day: date, now: datetime | None = None, department_id=None) 
                         ),
                     }
                     for k in view["kpis"]
+                ],
+                "task_kpis": [
+                    {
+                        "kpi_code": k["kpi_code"],
+                        "status": k["status"],
+                        "daily_achievement_pct": (k.get("daily") or {}).get(
+                            "achievement_pct"
+                        ),
+                        "daily_task_count": sum(
+                            c["task_count"] for c in (k.get("daily") or {}).get("components", [])
+                        ),
+                        "daily_on_time_count": sum(
+                            c["on_time_count"] for c in (k.get("daily") or {}).get("components", [])
+                        ),
+                        "daily_late_count": sum(
+                            c["late_count"] for c in (k.get("daily") or {}).get("components", [])
+                        ),
+                        "daily_overdue_count": sum(
+                            c["overdue_count"] for c in (k.get("daily") or {}).get("components", [])
+                        ),
+                        "month_to_date_achievement_pct": (
+                            k.get("month_to_date") or {}
+                        ).get("achievement_pct"),
+                        "month_to_date_task_count": sum(
+                            c["task_count"]
+                            for c in (k.get("month_to_date") or {}).get("components", [])
+                        ),
+                        "month_to_date_on_time_count": sum(
+                            c["on_time_count"]
+                            for c in (k.get("month_to_date") or {}).get("components", [])
+                        ),
+                        "month_to_date_late_count": sum(
+                            c["late_count"]
+                            for c in (k.get("month_to_date") or {}).get("components", [])
+                        ),
+                        "month_to_date_overdue_count": sum(
+                            c["overdue_count"]
+                            for c in (k.get("month_to_date") or {}).get("components", [])
+                        ),
+                    }
+                    for k in view["task_kpis"]
                 ],
             }
         )

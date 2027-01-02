@@ -82,7 +82,7 @@ export const PERM = {
   // Leave Management phase 3 (the balance ledger). Granted to no role yet; the server enforces them.
   viewLeaveBalance: "leave.view_leave_balance",
   correctConsumedLeave: "leave.correct_consumed_leave",
-  
+
   // Lead Management
   createLead: "leads.create_lead",
   editLeadDetails: "leads.edit_lead_details",
@@ -1170,8 +1170,10 @@ export interface ProposalLineInput {
   reason: string; evidence_reference?: string;
 }
 export interface SnapshotValue { metric: PortfolioMetric; state: MetricState; amount: string | null; as_of_date: string | null; source_amount: string | null; source_frequency: string; }
-export interface PortfolioReview { id: number; client: number; client_code: string; status: ReviewStatus; review_date: string; notes: string; submitted_at: string | null; decided_at: string | null; decision_remarks: string; version: number; snapshot: SnapshotValue[]; can_decide: boolean;
-  revisions_count?: number; proposer_name?: string; capabilities?: ReviewCapabilities; }
+export interface PortfolioReview {
+  id: number; client: number; client_code: string; status: ReviewStatus; review_date: string; notes: string; submitted_at: string | null; decided_at: string | null; decision_remarks: string; version: number; snapshot: SnapshotValue[]; can_decide: boolean;
+  revisions_count?: number; proposer_name?: string; capabilities?: ReviewCapabilities;
+}
 export interface ClientEventRow { id: number; action: string; actor: string; reason: string; changes: Record<string, unknown>; created_at: string; }
 export interface ConvertPrefill { lead: number; lead_ref: string; version: number; name: string; mobile: string; email: string; city: string; }
 export interface ConvertInput { version: number; name: string; mobile: string; email?: string; pan?: string; city?: string; client_type?: string; potential?: string; remark?: string; }
@@ -1189,11 +1191,13 @@ export interface ChoiceOption { value: string; label: string; }
 export interface CrmOptions { product_categories: ProductCategory[]; activity_kinds: ActivityKind[]; meeting_modes: ChoiceOption[]; iap_types: ChoiceOption[]; iap_steps: ChoiceOption[]; iap_min_attendees: number; }
 export interface RmActivityRow { id: number; client: number; client_code: string; client_name: string; rm: number; rm_name: string; kind: string; kind_name: string; is_meeting: boolean; mode: string; occurred_at: string; logged_at: string; purpose: string; outcome: string; people_met: string; location: string; notes: string; next_followup_at: string | null; opportunity: number | null; corrects: number | null; corrected: boolean; }
 export interface ActivityInput { client: number; kind: string; occurred_at?: string | null; mode?: string; purpose?: string; outcome?: string; people_met?: string; location?: string; notes?: string; next_followup_at?: string | null; opportunity?: number | null; }
-export interface TransactionRow { id: number; client: number; client_code: string; client_name: string; rm: number; rm_name: string; product_category: string; product_category_name: string; kpi_bucket: string; transaction_date: string; amount: string; frequency: string; annualized_amount: string; external_ref: string; description: string; status: TransactionStatus; submitted_at: string; verified_at: string | null; evidence_ref: string; decision_note: string; commission_estimate: string | null; commission_credited: string | null; counts_for_kpi: boolean; version: number;
+export interface TransactionRow {
+  id: number; client: number; client_code: string; client_name: string; rm: number; rm_name: string; product_category: string; product_category_name: string; kpi_bucket: string; transaction_date: string; amount: string; frequency: string; annualized_amount: string; external_ref: string; description: string; status: TransactionStatus; submitted_at: string; verified_at: string | null; evidence_ref: string; decision_note: string; commission_estimate: string | null; commission_credited: string | null; counts_for_kpi: boolean; version: number;
   /** P1 (27 Oct 2026): KYC gate at verification (server hint; the server enforces it). */
   client_kyc_status?: string; verify_blocked_reason?: string | null;
   /** Insurance processing of this business, as simply as a CRM user needs it. */
-  insurance_status?: "PROCESSING" | "VERIFIED" | "ACTION_NEEDED" | null; }
+  insurance_status?: "PROCESSING" | "VERIFIED" | "ACTION_NEEDED" | null;
+}
 // P-03 / P-21 (round 2)
 export interface EligibleActualEmployee { id: number; full_name: string; department: string; department_name: string; plan: string; }
 /** One evidence-backed actual (append-only; a correction supersedes an earlier entry). */
@@ -1216,13 +1220,17 @@ export interface IapReviewSessionRow extends IapSessionRow { iap: number; compan
 export interface KraGovernance {
   status: string;
   pending_items: { kind: string; count: number; ids: number[]; message: string }[];
-  source_changes: { checked: boolean; reason: string; calculated_at?: string | null;
-    changes: { component_id: number; component: string; stored_actual: string | null; current_actual: string | null; stored_na_reason: string; current_na_reason: string }[] };
+  source_changes: {
+    checked: boolean; reason: string; calculated_at?: string | null;
+    changes: { component_id: number; component: string; stored_actual: string | null; current_actual: string | null; stored_na_reason: string; current_na_reason: string }[]
+  };
   post_finalize_changes: { kind: "COUNTED_NO_LONGER_VERIFIED" | "VERIFIED_AFTER_FINALIZATION"; transaction_id: number; status: string; external_ref: string; transaction_date: string }[];
   /** P1 (27 Oct 2026): interim R12 mode vs the VERIFIED_ONLY shadow (stored figures). */
-  r12_shadow?: { component: string; mode: string; count: number; verified_only_count: number; difference: number; not_counted_under_verified_only: number[];
+  r12_shadow?: {
+    component: string; mode: string; count: number; verified_only_count: number; difference: number; not_counted_under_verified_only: number[];
     /** P6: target date of the VERIFIED_ONLY review (informational; the mode never switches by itself). */
-    review_due_on?: string | null } | null;
+    review_due_on?: string | null
+  } | null;
 }
 
 // P2 (27 Oct 2026): Admin -> Verification rules.
@@ -1261,14 +1269,18 @@ export interface IapScheduled {
 export interface IapHandover {
   id: number; submitted_at: string; original_filename: string; size_bytes: number; session: number;
   r12_counts: boolean; r12_reason: string; download_url: string;
-  r12_snapshot: { available?: boolean; points?: string | number | null; actual?: string | number | null; weight?: string | number | null;
-    month?: string; note?: string; reason?: string; status?: string };
+  r12_snapshot: {
+    available?: boolean; points?: string | number | null; actual?: string | number | null; weight?: string | number | null;
+    month?: string; note?: string; reason?: string; status?: string
+  };
 }
 export interface IapHandoverInput { version: number; held_on: string; attendee_count: number; file: File; notes?: string; confirm_distinct?: boolean; }
 export interface IapScheduleInput { starts_at: string; ends_at: string; topic?: string; venue?: string; mode?: MeetingModeCode; expected_attendees?: number | null; notes?: string; }
-export interface IapFileInput { version: number; held_on: string; attendee_count: number; attendance_evidence_ref: string; lead_list_evidence_ref: string; notes?: string;
+export interface IapFileInput {
+  version: number; held_on: string; attendee_count: number; attendance_evidence_ref: string; lead_list_evidence_ref: string; notes?: string;
   /** P6: the RM confirms this was a different session from those filed that day without a plan. */
-  confirm_distinct?: boolean; }
+  confirm_distinct?: boolean;
+}
 
 // N6 (27 Oct 2026): RM Daily Action Center cards (read-only).
 export interface FirstCallRow { lead: number; name: string; assigned_at: string; due_at: string; state: "DUE" | "OVERDUE"; }
@@ -1278,9 +1290,11 @@ export interface MyWork { date: string; responsibilities: WorkCounts; tasks: Wor
 export interface IapRow { id: number; rm: number; rm_name: string; company: string; iap_type: string; address: string; staff_strength: number | null; contact_name: string; contact_designation: string; contact_mobile: string; contact_email: string; current_step: string; first_contacted_on: string | null; next_followup_at: string | null; created_at: string; version: number; sessions: IapSessionRow[]; }
 export interface IapInput { company: string; iap_type?: string; address?: string; staff_strength?: number | null; contact_name?: string; contact_designation?: string; contact_mobile?: string; contact_email?: string; first_contacted_on?: string | null; }
 export interface IapSessionInput { held_on: string; attendee_count: number; attendance_evidence_ref: string; lead_list_evidence_ref: string; notes?: string; corrects?: number | null; }
-export interface TransactionInput { client: number; product_category: string; transaction_date: string; amount: string; frequency?: string; external_ref: string; description?: string; commission_estimate?: string | null;
+export interface TransactionInput {
+  client: number; product_category: string; transaction_date: string; amount: string; frequency?: string; external_ref: string; description?: string; commission_estimate?: string | null;
   /** One per opened form. Used only by the deferred-check intake. */
-  idempotency_key?: string; }
+  idempotency_key?: string;
+}
 // --- deferred-check intake (users with Digital Marketing access submit for independent review) ---
 /** The 202 answer to such a submission: the same for every one. */
 export interface IntakeReceipt { id: string; message: string; }
@@ -1308,11 +1322,15 @@ export interface KraPreviewLine {
 }
 export interface KraPreview {
   official: false; note: string; cutoff: string; provisional: boolean;
-  plan: { state: string; source: string | null; reason: string; configuration: string | null; version: number | null; version_status: string | null;
-    effective_from: string | null; reference: { configuration: string; version: number; status: string; effective_from: string } | null } | null;
+  plan: {
+    state: string; source: string | null; reason: string; configuration: string | null; version: number | null; version_status: string | null;
+    effective_from: string | null; reference: { configuration: string; version: number; status: string; effective_from: string } | null
+  } | null;
   lines: KraPreviewLine[];
-  total: { state: "PREVIEW" | "SCORE_PENDING" | "NOT_AVAILABLE"; reason: string; points_before_deductions: string | null;
-    applicable_max: string | null; scaled_before_deductions: string | null; band: string | null };
+  total: {
+    state: "PREVIEW" | "SCORE_PENDING" | "NOT_AVAILABLE"; reason: string; points_before_deductions: string | null;
+    applicable_max: string | null; scaled_before_deductions: string | null; band: string | null
+  };
 }
 
 // --- RM daily KPI tracker (24 Oct 2026; GET /crm/dashboard/me/day/) ---------------------------
@@ -1325,12 +1343,18 @@ export type RmDayStatus =
 export type RmTargetState = "CONFIGURED" | "NO_ACTIVE_PLAN" | "NOT_IN_PLAN" | "PLACEHOLDER" | "NO_TARGET_VALUE";
 export interface RmDayMetric {
   code: string; label: string; unit: string; direction: "HIGHER" | "LOWER" | null;
-  day: { measurable: boolean; reason: string; actual: string | null; na_reason: string; target: string | null;
-    remaining: string | null; progress_pct: string | null; status: RmDayStatus };
-  month_to_date: { actual: string | null; na_reason: string; target_to_date: string | null; monthly_target: string | null;
-    remaining: string | null; progress_pct: string | null; pending: number | null; status: RmDayStatus };
-  target: { state: RmTargetState; source: "PLAN" | "OVERRIDE" | null; override_id: number | null;
-    basis: "PER_MONTH" | "PER_WORKING_DAY" | null; value: string | null; note: string };
+  day: {
+    measurable: boolean; reason: string; actual: string | null; na_reason: string; target: string | null;
+    remaining: string | null; progress_pct: string | null; status: RmDayStatus
+  };
+  month_to_date: {
+    actual: string | null; na_reason: string; target_to_date: string | null; monthly_target: string | null;
+    remaining: string | null; progress_pct: string | null; pending: number | null; status: RmDayStatus
+  };
+  target: {
+    state: RmTargetState; source: "PLAN" | "OVERRIDE" | null; override_id: number | null;
+    basis: "PER_MONTH" | "PER_WORKING_DAY" | null; value: string | null; note: string
+  };
 }
 export interface RmDayCountRow { outcome?: string; kind?: string; label: string; count: number; }
 export interface RmDaySummary {
@@ -1555,7 +1579,7 @@ export type DailyUnsupportedReason =
 
 export interface DailyAccess { self: boolean; employee_id: number | null; team: boolean; }
 export interface DailyPlan { state: DailyPlanState; name: string | null; version: number | null; reason: string; version_id?: number; }
-export interface DailyLeaveFact { source: string; id?: number; start?: string; end?: string; date?: string; slot?: string; reduction?: string; days?: string; [key: string]: unknown; }
+export interface DailyLeaveFact { source: string; id?: number; start?: string; end?: string; date?: string; slot?: string; reduction?: string; days?: string;[key: string]: unknown; }
 export interface DailyCalendar {
   calendar_code: string; is_working_day: boolean; day_kind: DailyDayKind; calendar_class: string;
   weight: string; total_eligible_units: string; cumulative_units: string; leave_on_date: DailyLeaveFact[];
@@ -1576,6 +1600,62 @@ export interface DailyKpiLine extends DailyLineHeader {
 export interface DailyUnsupportedLine extends DailyLineHeader {
   support: "UNSUPPORTED"; reason_code: DailyUnsupportedReason | string; reason: string; target: DailyTarget | null;
 }
+
+export interface DailyTaskCreditComponent {
+  component_id: number;
+  label: string;
+  contribution_share: string;
+  normalized_share: string | null;
+  task_count: number;
+  applicable_count: number;
+  on_time_count: number;
+  late_count: number;
+  overdue_count: number;
+  excluded_count: number;
+  earned_credit: string | null;
+  achievement_pct: string | null;
+}
+
+export interface DailyTaskCreditFigures {
+  achievement_pct: string | null;
+  score_pct: string | null;
+  components: DailyTaskCreditComponent[];
+}
+
+export interface DailyTaskKpiLine extends DailyLineHeader {
+  support: "TASK_CREDITS";
+  status: "CALCULATED" | "NO_APPLICABLE_TASKS" | string;
+  daily: DailyTaskCreditFigures;
+  month_to_date: DailyTaskCreditFigures;
+}
+
+export interface DailyTaskCreditEvidence {
+  component_id: number;
+  task_id: number | null;
+  occurrence_id: number | null;
+  business_date: string;
+  reference: string | null;
+  outcome: string;
+  na_reason: string | null;
+  credit: string | null;
+  deadline_at: string | null;
+  completed_at: string | null;
+}
+
+export interface DailyClosedTaskKpi {
+  kpi_id: number;
+  kpi_code: string;
+  kpi_name: string;
+  metric_code: string;
+  support: "TASK_CREDITS";
+  status: string;
+  daily: DailyTaskCreditFigures;
+  month_to_date: DailyTaskCreditFigures;
+  evidence: {
+    daily: DailyTaskCreditEvidence[];
+    month_to_date: DailyTaskCreditEvidence[];
+  };
+}
 export interface DailyClosedKpi {
   kpi_code: string; status: DailyKpiStatus; monthly_target?: string | null; total_eligible_units?: string | null;
   weight?: string | null; cumulative_units?: string | null; daily_unit_target?: string | null;
@@ -1585,7 +1665,11 @@ export interface DailyDifference { kpi: string | null; field: string; date?: str
 export interface DailyClosedSnapshot {
   revision: number; captured_at: string; digest: string; formula_version: string; differs: boolean;
   differences: DailyDifference[]; correction_reason: string;
-  results: { kpis: DailyClosedKpi[]; unsupported: { kpi_code: string; reason_code: string; reason: string }[] };
+  results: {
+    kpis: DailyClosedKpi[];
+    task_kpis?: DailyClosedTaskKpi[];
+    unsupported: { kpi_code: string; reason_code: string; reason: string }[];
+  };
 }
 export interface DailySnapshotRevision {
   revision: number; captured_at: string; correction_reason: string; supersedes_revision: number | null;
@@ -1598,7 +1682,9 @@ export interface DailyProgressView {
   date: string; is_today: boolean; formula_version: string;
   employee: { id: number; full_name: string; department: string };
   plan: DailyPlan; calendar: DailyCalendar | null;
-  kpis: DailyKpiLine[]; unsupported_kpis: DailyUnsupportedLine[];
+  kpis: DailyKpiLine[];
+  task_kpis?: DailyTaskKpiLine[];
+  unsupported_kpis: DailyUnsupportedLine[];
   generated_at: string; month_locked: boolean; closed_snapshot: DailyClosedSnapshot | null;
   snapshot_history: DailySnapshotRevision[]; remark_history: DailyRemarkVersion[];
 }
@@ -1606,9 +1692,25 @@ export interface DailyTeamKpi {
   kpi_code: string; status: DailyKpiStatus; daily_target: string | null; daily_actual: string | null;
   month_to_date_expected: string | null; month_to_date_actual: string | null; month_to_date_achievement_pct: string | null;
 }
+export interface DailyTeamTaskKpi {
+  kpi_code: string;
+  status: string;
+  daily_achievement_pct: string | null;
+  daily_task_count: number;
+  daily_on_time_count: number;
+  daily_late_count: number;
+  daily_overdue_count: number;
+  month_to_date_achievement_pct: string | null;
+  month_to_date_task_count: number;
+  month_to_date_on_time_count: number;
+  month_to_date_late_count: number;
+  month_to_date_overdue_count: number;
+}
 export interface DailyTeamRow {
   employee_id: number; full_name: string; department: string; plan_state: DailyPlanState;
-  unsupported_kpis: number; kpis: DailyTeamKpi[];
+  unsupported_kpis: number;
+  kpis: DailyTeamKpi[];
+  task_kpis?: DailyTeamTaskKpi[];
 }
 export interface DailyTeamView { date: string; formula_version: string; employees: DailyTeamRow[]; }
 export interface DailyRemarkInput { date: string; kpi: number; remark: string; version?: number | null; }

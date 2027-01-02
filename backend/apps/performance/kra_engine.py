@@ -227,6 +227,7 @@ class CreditRow:
     match_reason: str = ""
     deadline_at: datetime | None = None
     completed_at: datetime | None = None
+    business_date: date | None = None
 
     @property
     def applicable(self) -> bool:
@@ -785,6 +786,8 @@ def evaluate(
     cutoff: datetime,
     previous_manual: dict,
     now: datetime | None = None,
+    *,
+    kpi_ids: set[int] | None = None,
 ):
     """All component and KPI results of the month (no writes). previous_manual maps a
     MANUAL_ENTRY component id to the HR entry kept from an earlier calculation."""
@@ -846,6 +849,8 @@ def evaluate(
         return metric_registry.effective_target(value, line.target_basis, days), info
 
     for line in _plan_lines(version):
+        if kpi_ids is not None and line.kpi_id not in kpi_ids:
+            continue
         components = list(line.components.all())
         specs = [_spec(c) for c in components]
         outcomes = {c.pk: ComponentOutcome(c) for c in components}
@@ -860,7 +865,11 @@ def evaluate(
                     mismatches.append(task.pk)  # D5: refused below, never scored
                     continue
                 manual = facts.source == TaskSource.MANUAL
-                day = facts.occurrence_date if not manual else _ist_date(facts.deadline)
+                day = (
+            facts.occurrence_date
+            if not manual
+            else _ist_date(facts.deadline or task.assigned_at)
+        )
                 applicability = Applicability(
                     before_joining=bool(joined and day and day < joined),
                     on_leave=on_leave(day),
@@ -888,6 +897,7 @@ def evaluate(
                             accepted_for(facts, component.verification_policy)
                             or late_for(facts, component.verification_policy)
                         ),
+                        business_date=day,
                     )
                 )
         for component in components:
@@ -926,6 +936,7 @@ def evaluate(
                             na_reason=na_reason,
                             occurrence_id=occurrence.pk,
                             match_reason=MatchReason.GAP,
+                            business_date=day,
                             reference=f"{component.responsibility.name} {day.isoformat()} "
                             f"({occurrence.status})"[:200],
                         )

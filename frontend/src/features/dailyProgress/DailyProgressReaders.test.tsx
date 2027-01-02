@@ -122,3 +122,67 @@ describe("Histories for readers", () => {
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
 });
+describe("Team task-credit progress", () => {
+  it("shows task-credit achievement and task counts without inventing numeric targets", async () => {
+    const teamWithTasks: DailyTeamView = {
+      ...TEAM,
+      employees: TEAM.employees.map((employee) =>
+        employee.employee_id === 5
+          ? {
+            ...employee,
+            task_kpis: [
+              {
+                kpi_code: "HR_TASK_01",
+                status: "CALCULATED",
+                daily_achievement_pct: "75.0000",
+                daily_task_count: 3,
+                daily_on_time_count: 2,
+                daily_late_count: 1,
+                daily_overdue_count: 0,
+                month_to_date_achievement_pct: "70.0000",
+                month_to_date_task_count: 5,
+                month_to_date_on_time_count: 3,
+                month_to_date_late_count: 2,
+                month_to_date_overdue_count: 0,
+              },
+            ],
+          }
+          : employee,
+      ),
+    };
+
+    server.use(
+      signedInAs("HR"),
+      http.get("*/api/v1/performance/daily/employees/", () =>
+        HttpResponse.json(teamWithTasks),
+      ),
+    );
+
+    renderApp(`/daily-progress/team?date=${DAY}`);
+
+    const table = await screen.findByRole("table", {
+      name: "Team daily progress",
+    });
+
+    const taskRow = screen.getByText(
+      "HR_TASK_01 (task credits)",
+    ).closest("tr");
+
+    expect(taskRow).not.toBeNull();
+
+    const cells = within(taskRow as HTMLTableRowElement).getAllByRole("cell");
+
+    // Numeric daily target is not applicable to a task-credit KPI.
+    expect(cells[3]).toHaveTextContent("—");
+
+    expect(cells[4]).toHaveTextContent("75%");
+    expect(cells[4]).toHaveTextContent("3 tasks");
+    expect(cells[4]).toHaveTextContent("2 on time");
+    expect(cells[4]).toHaveTextContent("1 late");
+
+    expect(cells[6]).toHaveTextContent("5 tasks");
+    expect(cells[7]).toHaveTextContent("70%");
+
+    expect(table).toHaveTextContent("HR_TASK_01 (task credits)");
+  });
+});

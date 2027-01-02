@@ -1,4 +1,4 @@
-/** Daily KRA progress: the employee's own page (figures, eligible days, unsupported lines, remarks,
+﻿/** Daily KRA progress: the employee's own page (figures, eligible days, unsupported lines, remarks,
  * closed snapshot vs live). The API is mocked with the real response shapes of
  * backend/apps/performance/daily_progress.py. */
 import { screen, waitFor, within } from "@testing-library/react";
@@ -6,11 +6,27 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 
-import type { DailyCalendar, DailyKpiLine } from "../../api/types";
+import type {
+  DailyCalendar,
+  DailyClosedSnapshot,
+  DailyKpiLine,
+  DailyTaskKpiLine,
+} from "../../api/types";
 import { istToday } from "../../app/businessDate";
 import { server, signedInAs } from "../../test/server";
 import { renderApp } from "../../test/utils";
-import { calendar, closed, DAY, kpi, REASONS, serveMe, unsupported, view } from "./fixtures";
+import {
+  calendar,
+  closed,
+  closedTaskKpi,
+  DAY,
+  kpi,
+  REASONS,
+  serveMe,
+  taskKpi,
+  unsupported,
+  view,
+} from "./fixtures";
 
 const open = (date = DAY) => renderApp(`/daily-progress?date=${date}`);
 
@@ -310,5 +326,144 @@ describe("Histories", () => {
     expect(items[1]).toHaveTextContent("Version 2: Second");
     expect(items[1]).toHaveTextContent("replaced: First");
     expect(screen.getByRole("region", { name: "KPI Lumpsum" })).toHaveTextContent("No remark history for this day.");
+  });
+});
+describe("Daily task-credit progress", () => {
+  it("shows daily and month-to-date task credit figures and component breakdown", async () => {
+    serveMe(
+      view({
+        task_kpis: [taskKpi()],
+      }),
+    );
+
+    open();
+
+    const card = await screen.findByRole("region", {
+      name: "Task-credit KPI HR task completion",
+    });
+
+    expect(card).toHaveTextContent("Calculated from task credits");
+    expect(card).toHaveTextContent("Daily task progress");
+    expect(card).toHaveTextContent("Month-to-date task progress");
+
+    expect(card).toHaveTextContent("Credit achievement");
+    expect(card).toHaveTextContent("75%");
+    expect(card).toHaveTextContent("70%");
+
+    expect(card).toHaveTextContent("3 (2 on time, 1 late)");
+    expect(card).toHaveTextContent("2.250000");
+    expect(card).toHaveTextContent("Component breakdown");
+  });
+
+  it("allows the employee to save a remark on a task-credit KPI", async () => {
+    let remark: DailyTaskKpiLine["remark"] = null;
+    const bodies: unknown[] = [];
+
+    serveMe(() =>
+      view({
+        task_kpis: [taskKpi({ remark })],
+      }),
+    );
+
+    server.use(
+      http.put(
+        "*/api/v1/performance/daily/me/remarks/",
+        async ({ request }) => {
+          const body = (await request.json()) as {
+            remark: string;
+          };
+
+          bodies.push(body);
+
+          remark = {
+            id: 9,
+            text: body.remark,
+            version: 1,
+            updated_at: "2026-11-19T11:00:00+05:30",
+          };
+
+          return HttpResponse.json({
+            id: 9,
+            business_date: DAY,
+            kpi: 9,
+            remark: body.remark,
+            version: 1,
+            updated_at: remark.updated_at,
+          });
+        },
+      ),
+    );
+
+    open();
+
+    const user = userEvent.setup();
+
+    await user.type(
+      await screen.findByLabelText("Remark for HR task completion"),
+      "Completed pending HR checks",
+    );
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "Save remark for HR task completion",
+      }),
+    );
+
+    expect(
+      await screen.findByText("Saved remark, version 1"),
+    ).toBeInTheDocument();
+
+    expect(bodies).toEqual([
+      {
+        date: "2026-11-18",
+        kpi: 9,
+        remark: "Completed pending HR checks",
+        version: null,
+      },
+    ]);
+  });
+
+  it("shows the closed task-credit snapshot separately from live task figures", async () => {
+    const base = closed();
+
+    const snapshot: DailyClosedSnapshot = {
+      ...base,
+      results: {
+        ...base.results,
+        task_kpis: [closedTaskKpi()],
+      },
+    };
+
+    serveMe(
+      view({
+        task_kpis: [taskKpi()],
+        closed_snapshot: snapshot,
+      }),
+    );
+
+    open();
+
+    const panel = await screen.findByRole("region", {
+      name: "Closed snapshot",
+    });
+
+    const closedTaskFigures = within(panel).getByRole("region", {
+      name: "Closed task-credit figures",
+    });
+
+    expect(closedTaskFigures).toHaveTextContent("Closed daily task progress");
+    expect(closedTaskFigures).toHaveTextContent("50%");
+    expect(closedTaskFigures).toHaveTextContent("60%");
+
+    const live = screen.getByRole("region", {
+      name: "Live figures",
+    });
+
+    const liveTaskCard = within(live).getByRole("region", {
+      name: "Task-credit KPI HR task completion",
+    });
+
+    expect(liveTaskCard).toHaveTextContent("75%");
+    expect(liveTaskCard).toHaveTextContent("70%");
   });
 });
