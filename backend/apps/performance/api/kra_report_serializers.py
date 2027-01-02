@@ -200,6 +200,7 @@ class KraListRowSerializer(serializers.Serializer):
 
 # --- Digital Marketing: approved monthly headline-score exception ----------------------------
 
+
 class KraMyHeadlineScoreRowSerializer(serializers.Serializer):
     """Only the caller's own month identity, review state and 10-point headline score."""
 
