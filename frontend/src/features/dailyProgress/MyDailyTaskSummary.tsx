@@ -11,6 +11,7 @@ import {
 import { Link as RouterLink } from "react-router-dom";
 
 import { ApiError } from "../../api/apiClient";
+import type { DailySelfTaskFigures } from "../../api/types";
 import { formatBusinessDate } from "../../components/DateTimeText";
 import { useMySelfSummary } from "./api";
 
@@ -26,16 +27,43 @@ function percentage(value: string | null): string {
   return Number.isFinite(number) ? `${number.toFixed(1)}%` : "—";
 }
 
+function progressValue(value: string | null): number {
+  if (value === null) return 0;
+  const number = Number(value);
+  return Number.isFinite(number) ? Math.max(0, Math.min(100, number)) : 0;
+}
+
 function taskCreditEmptyMessage(status: string): string {
   if (status === "NO_ACTIVE_PLAN") return "No active task plan is assigned for this date.";
   if (status === "UNAVAILABLE") return "Daily task-credit progress is temporarily unavailable.";
   return "No daily task-credit KPIs apply to your plan on this date.";
 }
 
-/** Safe personal summary for Digital Marketing: own visible-task counts and daily task credits only. */
+function TaskCreditFigures({
+  label,
+  figures,
+}: {
+  label: string;
+  figures: DailySelfTaskFigures;
+}) {
+  return (
+    <Box sx={{ flex: 1, minWidth: 190 }}>
+      <Stack direction="row" justifyContent="space-between" alignItems="baseline" gap={1}>
+        <Typography variant="body2" color="text.secondary">{label}</Typography>
+        <Typography variant="body2" fontWeight={600}>{percentage(figures.achievement_pct)}</Typography>
+      </Stack>
+      <LinearProgress variant="determinate" value={progressValue(figures.achievement_pct)} />
+      <Typography variant="caption" color="text.secondary">
+        {figures.task_count} tasks · {figures.on_time_count} on time · {figures.late_count} late · {figures.overdue_count} overdue
+      </Typography>
+    </Box>
+  );
+}
+
+/** Safe personal summary: only the employee's own visible assigned tasks and their task credits. */
 export function MyDailyTaskSummary({
   date,
-  title = "My today's performance",
+  title = "My performance",
   showLink = false,
 }: Props) {
   const summary = useMySelfSummary(date);
@@ -62,8 +90,9 @@ export function MyDailyTaskSummary({
   if (!data) return null;
 
   const counts = [
-    { label: "Completed on this date", value: data.tasks.completed_on_day },
-    { label: "Pending now", value: data.tasks.pending_now },
+    { label: "Completed today", value: data.tasks.completed_on_day },
+    { label: "Completed this month", value: data.tasks.completed_month_to_date },
+    { label: "Open now", value: data.tasks.open_now },
     { label: "Overdue now", value: data.tasks.overdue_now },
   ];
 
@@ -85,34 +114,27 @@ export function MyDailyTaskSummary({
         </Stack>
 
         <Divider />
-        <Typography variant="subtitle1">Daily task-credit progress</Typography>
+        <Typography variant="subtitle1">Task-credit achievement</Typography>
         {data.task_kpis.length === 0 ? (
           <Typography variant="body2" color="text.secondary">
             {taskCreditEmptyMessage(data.task_credit_status)}
           </Typography>
         ) : (
-          <Stack spacing={1.5}>
-            {data.task_kpis.map((kpi) => {
-              const raw = kpi.achievement_pct === null ? NaN : Number(kpi.achievement_pct);
-              const progress = Number.isFinite(raw) ? Math.max(0, Math.min(100, raw)) : 0;
-              return (
-                <Box key={kpi.kpi_code}>
-                  <Stack direction="row" justifyContent="space-between" alignItems="baseline" gap={1}>
-                    <Typography variant="body2" fontWeight={600}>{kpi.kpi_name}</Typography>
-                    <Typography variant="body2" fontWeight={600}>{percentage(kpi.achievement_pct)}</Typography>
-                  </Stack>
-                  <LinearProgress variant="determinate" value={progress} />
-                  <Typography variant="caption" color="text.secondary">
-                    {kpi.task_count} tasks · {kpi.on_time_count} on time · {kpi.late_count} late · {kpi.overdue_count} overdue
-                  </Typography>
-                </Box>
-              );
-            })}
+          <Stack spacing={2}>
+            {data.task_kpis.map((kpi) => (
+              <Box key={kpi.kpi_code}>
+                <Typography variant="body2" fontWeight={600} sx={{ mb: 1 }}>{kpi.kpi_name}</Typography>
+                <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                  <TaskCreditFigures label="Daily achievement" figures={kpi.daily} />
+                  <TaskCreditFigures label="Month-to-date achievement" figures={kpi.month_to_date} />
+                </Stack>
+              </Box>
+            ))}
           </Stack>
         )}
 
         <Typography variant="caption" color="text.secondary">
-          Personal work summary only. This is not the official monthly KRA score.
+          This is your personal daily and month-to-date task performance, calculated only from tasks visible to you. The official monthly KRA score is not shown in this view.
         </Typography>
         {showLink && (
           <Box>
