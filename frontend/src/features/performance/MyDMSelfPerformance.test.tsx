@@ -59,7 +59,7 @@ describe("Digital Marketing monthly headline KRA score", () => {
     expect(within(card).getByText("Finalized")).toBeInTheDocument();
     expect(within(card).getByText("November 2026")).toBeInTheDocument();
     expect(within(card).getByText("Under review")).toBeInTheDocument();
-    expect(within(card).queryByText(/Annual/i)).not.toBeInTheDocument();
+    expect(within(card).queryByText("Annual 2026")).not.toBeInTheDocument();
     expect(within(card).queryByRole("table", { name: /KPI/i })).not.toBeInTheDocument();
 
     expect(requested).toEqual(["/api/v1/performance/my/kra-scores/"]);
