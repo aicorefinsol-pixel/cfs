@@ -38,7 +38,7 @@ describe("My daily progress", () => {
       requested.push(new URL(request.url).pathname);
       return HttpResponse.json({
         date: DAY,
-        tasks: { completed_on_day: 1, pending_now: 2, overdue_now: 1, open_now: 3 },
+        tasks: { completed_on_day: 1, completed_month_to_date: 5, overdue_now: 1, open_now: 3 },
         task_credit_status: "NO_TASK_CREDIT_KPIS",
         task_kpis: [],
       });
