@@ -10,11 +10,16 @@ that lists, shows, searches or changes client records uses it.
 - HOW: a restricted client does not exist for that user - left out of querysets (so counts,
   pages and searches never include it), and a direct id answers exactly like a missing one,
   before any state or version check.
-- AGGREGATES: a total, score, percentage or summary that is calculated over data which may
-  include such a client cannot be separated from it, so a restricted user gets one generic
-  "not available" answer instead - never zero, never a recalculated figure. This includes the
-  user's OWN KRA results, with no exception. The answer depends only on WHO asks, never on
-  whether an RM-internal client exists, so it reveals nothing.
+- AGGREGATES: a total, score, percentage or summary calculated over data which may include such
+  a client cannot generally be separated from it, so a restricted user gets one generic "not
+  available" answer instead - never zero, never a recalculated figure. The generic answer for
+  blocked paths depends only on WHO asks, never on whether an RM-internal client exists.
+- APPROVED SELF-KRA EXCEPTION (2 Jan 2027): a user in the Digital Marketing Executive role may
+  read only their OWN monthly headline KRA score (10-point scaled score), band and month state
+  through /performance/my/kra-scores/. This intentionally discloses that one combined official
+  monthly result even where hidden-client activity may have contributed to it. It does NOT grant
+  KPI or component breakdowns, annual totals, team reports, client/task details, or access to
+  anyone else's result. Every other restricted aggregate remains unavailable.
 
 KRA calculations never use this module: official figures are the same for every other reader,
 and nothing here changes a calculation, a stored result or a snapshot."""
