@@ -45,7 +45,8 @@ describe("My daily progress", () => {
     }));
     open();
     const card = await screen.findByRole("region", { name: "My daily task performance" });
-    expect(within(card).getByText("Completed on this date")).toBeInTheDocument();
+    await within(card).findByText("Completed on date");
+    expect(within(card).getByText("Completed on date")).toBeInTheDocument();
     expect(within(card).getByText("Pending now")).toBeInTheDocument();
     expect(within(card).getByText("Overdue now")).toBeInTheDocument();
     expect(requested).toContain("/api/v1/performance/daily/me/summary/");
