@@ -1269,16 +1269,24 @@ def _self_task_credit_progress(employee, day: date, now: datetime, allowed_task_
     summaries = []
     for item in items:
         daily, _ = _task_credit_window(item, day, month_to_date=False)
-        components = daily["components"]
-        summaries.append(
-            {
-                "kpi_code": item["line"].kpi.code,
-                "kpi_name": item["line"].kpi.name,
-                "achievement_pct": daily["achievement_pct"],
+        mtd, _ = _task_credit_window(item, day, month_to_date=True)
+
+        def figures(window):
+            components = window["components"]
+            return {
+                "achievement_pct": window["achievement_pct"],
                 "task_count": sum(row["task_count"] for row in components),
                 "on_time_count": sum(row["on_time_count"] for row in components),
                 "late_count": sum(row["late_count"] for row in components),
                 "overdue_count": sum(row["overdue_count"] for row in components),
+            }
+
+        summaries.append(
+            {
+                "kpi_code": item["line"].kpi.code,
+                "kpi_name": item["line"].kpi.name,
+                "daily": figures(daily),
+                "month_to_date": figures(mtd),
             }
         )
     return "AVAILABLE", summaries
@@ -1323,11 +1331,17 @@ def self_summary(user, day: date, now: datetime | None = None) -> dict:
         .count()
     )
 
+    month_start = ist_datetime(day.replace(day=1), time.min)
     day_start = ist_datetime(day, time.min)
     next_day_start = ist_datetime(day + timedelta(days=1), time.min)
     completed_on_day = visible_assigned.filter(
         status=TaskStatus.COMPLETED,
         completed_at__gte=day_start,
+        completed_at__lt=next_day_start,
+    ).count()
+    completed_month_to_date = visible_assigned.filter(
+        status=TaskStatus.COMPLETED,
+        completed_at__gte=month_start,
         completed_at__lt=next_day_start,
     ).count()
 
@@ -1341,9 +1355,9 @@ def self_summary(user, day: date, now: datetime | None = None) -> dict:
         "date": day.isoformat(),
         "tasks": {
             "completed_on_day": completed_on_day,
-            "pending_now": open_count - overdue_count,
-            "overdue_now": overdue_count,
+            "completed_month_to_date": completed_month_to_date,
             "open_now": open_count,
+            "overdue_now": overdue_count,
         },
         "task_credit_status": task_credit_status,
         "task_kpis": task_kpis,
