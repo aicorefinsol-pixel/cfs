@@ -33,7 +33,7 @@ export function HomePage() {
       {hasPerm(PERM.workOwnActivities) && <UpcomingScheduleCard />}
       {actionCenterEnabled() && hasPerm(PERM.workOwnLeads) && <ActionCenterCards />}
       {user.roles.includes("Digital Marketing Executive") && (
-        <MyDailyTaskSummary date={istToday()} showLink />
+        <MyDailyTaskSummary date={istToday()} title="My today's performance" showLink />
       )}
       {user.roles.includes("Digital Marketing Executive") ? (
         <MyDMSelfPerformance />
