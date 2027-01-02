@@ -16,6 +16,7 @@ from apps.audit.models import AuditLog
 from apps.performance import config_services as svc
 from apps.performance import review_services as review
 from apps.performance import self_review, services
+from apps.org.models import Department
 from apps.performance.models import (
     ApprovedLeave,
     EmployeeKPIAssignment,
@@ -257,6 +258,64 @@ def test_no_self_assignment_of_a_plan(month, hr, rahul_hr, ops, ist):  # noqa: F
             configuration="OPERATIONS_KRA",
             effective_from=date(2026, 12, 1),
         ).pk
+
+
+def test_admin_can_manage_only_the_hr_department_hr_kra_default(
+    admin_user, client_for
+):
+    department = Department.objects.get(code="HR")
+    assert admin_user.groups.filter(name=roles.ADMIN).exists()
+    assert admin_user.has_perm(roles.PERM_CONFIGURE_KPIS)
+    assert admin_user.has_perm(roles.PERM_APPROVE_KPI_CONFIG)
+    assert not admin_user.has_perm(roles.PERM_CONFIGURE_HR_KPIS)
+
+    client = client_for(admin_user)
+    response = client.post(
+        f"{BASE}/plan-defaults/",
+        {
+            "department": department.pk,
+            "role": roles.HR,
+            "configuration": "HR_KRA",
+            "effective_from": "2027-01-01",
+        },
+        format="json",
+    )
+    assert response.status_code == 201, response.content
+    default = KPIPlanDefault.objects.get(pk=response.json()["id"])
+    assert default.created_by_id == admin_user.pk
+    assert default.department_id == department.pk
+    assert default.role.name == roles.HR
+    assert default.configuration == "HR_KRA"
+    assert AuditLog.objects.filter(
+        action="performance.config.default_created",
+        entity_type="kpi_plan_default",
+        entity_id=str(default.pk),
+        actor_user_id=admin_user.pk,
+    ).exists()
+
+    ended = client.post(
+        f"{BASE}/plan-defaults/{default.pk}/end/",
+        {"last_day": "2027-01-31"},
+        format="json",
+    )
+    assert ended.status_code == 200, ended.content
+    default.refresh_from_db()
+    assert default.effective_to == date(2027, 1, 31)
+    assert default.ended_by_id == admin_user.pk
+
+    # The exception cannot be used for other families or HR plan-definition changes.
+    with pytest.raises(svc.HrPlanBossOnly):
+        svc.create_plan_default(
+            actor=admin_user,
+            department=department,
+            role=roles.HR,
+            configuration="OPERATIONS_KRA",
+            effective_from=date(2027, 2, 1),
+        )
+    with pytest.raises(svc.HrPlanBossOnly):
+        svc.require_family_authority(
+            admin_user, "HR_KRA", action="edit_plan_definition"
+        )
 
 
 def test_api_returns_403_and_flags_the_own_month(  # noqa: F811 (shared fixture)
