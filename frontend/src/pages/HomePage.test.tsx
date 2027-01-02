@@ -179,6 +179,7 @@ describe("Digital Marketing Home daily task summary", () => {
     })));
     renderApp("/");
     const card = await screen.findByRole("region", { name: "My today's performance" });
+    await within(card).findByText("Completed on date");
     expect(within(card).getByText("Completed on date")).toBeInTheDocument();
     expect(within(card).getByText("Completed month-to-date")).toBeInTheDocument();
     expect(within(card).getByText("Open now")).toBeInTheDocument();
